@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Implementation of Verilog Fundamental Digital Circuits: Interactive Tutorial</title>
+<meta name="description" content="Verilog HDL and Vivado basics: modules, behavioral description, case tables, arithmetic circuits, counters, blocking/nonblocking assignments, finite state machines and subcircuits.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button id="menu" aria-label="Contents">☰</button>
+  <h1>Verilog Fundamental Digital Circuits</h1>
+  <a class="lang" href="index.html">中文</a>
+  <div id="prog"></div>
+</header>
+<div class="layout">
+<nav id="toc">
+  <a href="#s1">1-1 Introduction to Verilog HDL</a>
+  <a href="#s2">1-2 Simple Structure Description</a>
+  <a href="#s3">1-3 Behavioral Description and Vectors</a>
+  <a href="#s4">1-4 Input Output Tables</a>
+  <a href="#s5">1-5 Arithmetic and Compare Circuits</a>
+  <a href="#s6">1-6 Counter Applications</a>
+  <a href="#s7">1-7 Blocking and Nonblocking</a>
+  <a href="#s8">1-8 Finite State Machines</a>
+  <a href="#s9">1-9 Using Subcircuits</a>
+</nav>
+<main>
+
+<div class="hero">
+  <h2>Chapter 1&emsp;Implementation of Verilog Fundamental Digital Circuits</h2>
+  <p>This tutorial uses Verilog HDL and AMD Xilinx Vivado. It starts from the simplest module and moves step by step to counters, state machines and hierarchical design. Every example can be copied into a Vivado project so you can observe the RTL schematic.</p>
+  <p style="color:var(--mut);margin:0">Code examples target Vivado 2024.2. <code>List x-x-x</code> is the example number.</p>
+</div>
+
+<!-- ===== 1-1 ===== -->
+<section id="s1">
+<h2>1-1&emsp;Introduction to Verilog HDL</h2>
+<p>Verilog HDL is a hardware description language standardized as IEEE 1364 and later merged into IEEE 1800 (SystemVerilog). Its syntax is similar to the C programming language, so it is easy to learn for readers who have programming experience. A Verilog description can be written at different levels of abstraction:</p>
+<table>
+<tr><th>Style</th><th>Level</th><th>Typical code</th></tr>
+<tr><td>Structural</td><td>Gate-level netlist</td><td>gate primitives, module instances</td></tr>
+<tr><td>Data flow</td><td>RTL</td><td><code>assign</code> continuous assignments</td></tr>
+<tr><td>Behavioral</td><td>Behavior</td><td><code>always</code> / <code>initial</code>, task, function</td></tr>
+</table>
+<p>Both structural and data flow descriptions are <b>concurrent</b>. Gate instances and continuous assignments (<code>assign</code>) are all active at the same time, so the order in which they appear in the source code is irrelevant. Behavioral descriptions are written inside procedural blocks, <code>always</code> and <code>initial</code>, as well as in task and function. The statements inside a procedural block are evaluated in the order they are written, similar to C or C++. However, the result is still hardware: every <code>always</code> block becomes a piece of logic that works <b>in parallel</b> with all other blocks of the design.</p>
+
+<h3>Vivado design flow</h3>
+<p>A Vivado project includes three kinds of source files: design sources (<code>*.v</code>), constraint files (<code>*.xdc</code>) that assign the I/O pins and clock timing, and simulation sources (testbench <code>*.v</code>). The typical design flow is (click to tick off your progress):</p>
+<div class="demo" id="flow"></div>
+<p>In the following sections, the RTL schematic (Open Elaborated Design → Schematic) and the synthesis reports are used to observe the circuit generated from each piece of Verilog code.</p>
+
+<h3>Recommended lab boards</h3>
+<p>To verify the examples on real hardware, choose an Artix-7 board supported by Vivado. Common Digilent boards are listed below (check the vendor's data for exact specifications):</p>
+<table>
+<tr><th>Board</th><th>FPGA</th><th>On-board resources</th><th>Suitability</th></tr>
+<tr><td><b>Basys 3</b> (recommended)</td><td>XC7A35T</td><td>16 switches, 16 LEDs, 4-digit 7-segment display, 5 buttons, VGA</td><td>Decoder, 7-segment and counter examples in this tutorial run on it directly</td></tr>
+<tr><td>Nexys A7</td><td>XC7A50T / 100T</td><td>Switches, LEDs, 8-digit 7-segment display, memory, Ethernet, etc.</td><td>More complete, and more expensive</td></tr>
+<tr><td>Arty A7</td><td>XC7A35T / 100T</td><td>4 switches, 4 buttons, LEDs, Arduino / Pmod expansion</td><td>Good for expansion and embedded projects; fewer switches and LEDs</td></tr>
+<tr><td>Cmod A7</td><td>XC7A15T / 35T</td><td>A few buttons and LEDs, 48-pin DIP for breadboards</td><td>Cheap and small, but you wire the peripherals yourself; not ideal for beginners</td></tr>
+</table>
+<div class="note"><b>Attention!</b> Pin assignments differ between boards. Select the FPGA part of your board when you create the project, and start from the vendor's <code>*.xdc</code> template (Digilent provides a Master XDC for each board), then uncomment and edit the pins to match your port names. Check prices and stock with the vendor or a distributor.</div>
+<div class="quiz" data-sec="s1"></div>
+</section>
+
+<!-- ===== 1-2 ===== -->
+<section id="s2">
+<h2>1-2&emsp;Simple Structure Description using Verilog</h2>
+<p>A Verilog design is built from <b>modules</b>. A module begins with the keyword <code>module</code>, followed by the module name and the port list, and ends with <code>endmodule</code>. Each port has a direction (<code>input</code>, <code>output</code> or <code>inout</code>), a data type (<code>wire</code> or <code>reg</code>) and a width. A port without a range is a single bit; a multibit port is declared with a range such as <code>[7:0]</code>. The general structure of a module in the ANSI-C style (Verilog-2001) appears below.</p>
+<script type="text/x-verilog" data-cap="General structure of a module">
+module module_name (
+    input  wire        a, b, c,
+    input  wire [7:0]  d,
+    output wire        x, y,
+    output reg  [3:0]  z,
+    inout  wire        io
+);
+    // declaration region : wire, reg, parameter, localparam ...
+    // ---------- data flow description   (assign)
+    // ---------- behavioral description  (always / initial)
+    // ---------- structural description  (module / gate instances)
+endmodule
+</script>
+<div class="note"><b>Attention!</b> The module name must begin with a letter or an underscore, and cannot be a Verilog keyword. Verilog is case sensitive, so <code>Data</code>, <code>DATA</code> and <code>data</code> are three different names, and all keywords are written in lowercase. It is recommended to save each module in a file with the same name, for example module <code>boolev1</code> in <code>boolev1.v</code>.</div>
+
+<script type="text/x-verilog" data-cap="List 1-2-1&emsp;Simple structure description using Verilog (data flow)">
+// boolev1.v
+module boolev1 (
+    input  wire a0, a1, b,
+    output wire o1, o2
+);
+    wire s;                    // internal node
+    assign o1 = s | b;         // OR
+    assign s  = a0 & ~a1;      // AND, NOT
+    assign o2 = s ^ b;         // XOR
+endmodule
+</script>
+<div class="demo">
+<h4>Interactive: truth table of boolev1</h4>
+<svg viewBox="0 0 420 150" width="100%" style="max-width:460px" id="bsvg">
+  <text x="4" y="32">a0</text><text x="4" y="70">a1</text><text x="4" y="128">b</text>
+  <path d="M30 28H70M30 66H50" stroke="currentColor" fill="none"/>
+  <circle cx="58" cy="66" r="4" fill="none" stroke="currentColor"/>
+  <path d="M62 66H70" stroke="currentColor"/>
+  <path d="M70 18h24q24 0 24 28t-24 28h-24z" fill="none" stroke="currentColor" stroke-width="2"/>
+  <path d="M118 46H150" stroke="currentColor"/><text x="124" y="40">s</text>
+  <path d="M150 46v-20h30M150 46v50h30" stroke="currentColor" fill="none"/>
+  <path d="M30 124H160V36H180M160 106H180" stroke="currentColor" fill="none"/>
+  <rect x="180" y="16" width="64" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><text x="198" y="41">OR</text>
+  <rect x="180" y="86" width="64" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><text x="193" y="111">XOR</text>
+  <path d="M244 36H300M244 106H300" stroke="currentColor"/>
+  <text x="306" y="41">o1</text><text x="306" y="111">o2</text>
+</svg>
+<div>
+  <label><input type="checkbox" id="ba0"> a0</label>
+  <label><input type="checkbox" id="ba1"> a1</label>
+  <label><input type="checkbox" id="bb"> b</label>
+  &emsp;→&emsp;s=<span class="reg" id="bs">0</span> o1=<span class="reg" id="bo1">0</span> o2=<span class="reg" id="bo2">0</span>
+</div>
+</div>
+<p>The port list specifies the name and direction of the inputs and outputs, whereas the function of the circuit is specified by the statements in the module body. <code>a0</code>, <code>a1</code> and <code>b</code> are inputs (inputs are always of the net type <code>wire</code>). The internal signal <code>s</code> is just like a node in a circuit: it acts as an output when it appears on the left side of an assignment, and as an input when it appears on the right side. The keyword <code>assign</code> creates a <b>continuous assignment</b>, so the left-hand net is updated whenever any signal on the right-hand side changes. The bitwise operators are <code>~</code> (NOT), <code>&amp;</code> (AND), <code>|</code> (OR), <code>^</code> (XOR) and <code>~^</code> (XNOR).</p>
+
+<h3>Data types and the four values</h3>
+<p>A <b>net (wire)</b> represents a physical connection and must be driven continuously by an <code>assign</code> statement or by an output of a gate or module instance. A <b>variable (reg)</b> holds the value assigned to it in a procedural block until it is assigned again. Note that <code>reg</code> does not always produce a register; whether a flip-flop, a latch or only combinational logic is generated depends on how the <code>always</code> block is written (see 1-3). Every bit has only four values:</p>
+<table><tr><td><code>0</code></td><td>logic 0, false</td></tr><tr><td><code>1</code></td><td>logic 1, true</td></tr><tr><td><code>x</code></td><td>unknown (uninitialized, or driven to both 0 and 1)</td></tr><tr><td><code>z</code></td><td>high impedance (tri-state, not driven)</td></tr></table>
+<div class="note"><b>Attention!</b> When a port is declared without a data type, Verilog assumes <code>wire</code>. Moreover, an undeclared name used in a port connection is implicitly created as a 1-bit wire, which often hides typing errors. Adding <code>`default_nettype none</code> at the beginning of the file forces every signal to be declared, and Vivado will report an error for any undeclared name.</div>
+<p>Verilog also provides built-in gate primitives, such as <code>and</code>, <code>or</code>, <code>xor</code>, <code>nand</code>, <code>nor</code>, <code>xnor</code>, <code>not</code> and <code>buf</code>, for structural (gate-level) description. The first terminal of a primitive is its output and the remaining terminals are inputs.</p>
+<script type="text/x-verilog" data-cap="List 1-2-2&emsp;Structural circuit description with Verilog gate primitives">
+// boolev2.v
+module boolev2 (
+    input  wire a, b, c,
+    output wire o1, o2
+);
+    wire s;
+    and g1 (s,  a, b);         // s  = a AND b
+    or  g2 (o1, s, c);         // o1 = s OR c
+    xor g3 (o2, s, c);         // o2 = s XOR c
+endmodule
+</script>
+<div class="note"><b>Attention!</b> A signal driven by <code>assign</code> or by a primitive must be declared as <code>wire</code>; a signal assigned inside an <code>always</code> block must be declared as <code>reg</code>. If the type does not match the way the signal is driven, Vivado reports a syntax error during RTL analysis and synthesis cannot continue.</div>
+<div class="quiz" data-sec="s2"></div>
+</section>
+
+<!-- ===== 1-3 ===== -->
+<section id="s3">
+<h2>1-3&emsp;Verilog Behavioral Description and Vector Application</h2>
+<p>The <code>if-else</code> and <code>if-else if</code> statements describe conditional and sequential circuits. They are procedural statements, so they can appear only inside an <code>always</code> (or <code>initial</code>) block. The expression after <code>@</code> is called the <b>sensitivity list</b>. For combinational logic, all signals read inside the block must be in the list. Verilog-2001 provides the shorthand <code>@(*)</code>, which includes all of them automatically, and it is recommended for every combinational <code>always</code> block.</p>
+<div class="note"><b>Attention!</b> An <code>always</code> block becomes active when any signal in its sensitivity list changes. Once active, the statements inside are evaluated in sequential order. If a signal is missing from the list, the simulation result will differ from the synthesized hardware.</div>
+<p>More than one statement in a procedural block must be grouped between <code>begin</code> and <code>end</code>. A module can contain several <code>always</code> blocks, combined with continuous assignments and module instances. An <code>always</code> block is a stand-alone behavioral description of one part of the circuit.</p>
+<h3>Vectors and number formats</h3>
+<p>Multibit ports and signals are vectors. The range is written before the name: <code>[7:0]</code> declares an 8-bit vector whose MSB is 7 and LSB is 0, whereas <code>[0:11]</code> declares a 12-bit vector whose MSB is 0 and LSB is 11. A single bit is selected with <code>d[3]</code> and a part with <code>d[7:4]</code>. Vectors are joined with the concatenation operator <code>{ }</code>, for example <code>{a, b}</code> or <code>{4{1'b0}}</code>.</p>
+<p>A Verilog number is written as <code>&lt;size&gt;'&lt;radix&gt;&lt;value&gt;</code>, where the radix is <code>b</code> (binary), <code>o</code> (octal), <code>d</code> (decimal) or <code>h</code> (hexadecimal). Examples: <code>1'b1</code>, <code>8'b0101_1110</code>, <code>8'bxxxx_zzzz</code>, <code>8'h5F</code>, <code>8'o75</code>, <code>8'd94</code>. The underscore is ignored and only improves readability. A number without size and radix, such as <code>9</code>, is a 32-bit decimal integer.</p>
+
+<script type="text/x-verilog" data-cap="List 1-3-1&emsp;Verilog always block and multibit vector declaration (tri-state output)">
+// bus1.v
+module bus1 (
+    input  wire [7:0] d,
+    input  wire       c,
+    output reg  [7:0] o
+);
+    always @(*) begin
+        if (c == 1'b1)
+            o = d;
+        else
+            o = 8'bzzzz_zzzz;     // high impedance
+    end
+endmodule
+</script>
+<p>The output <code>o</code> is assigned <code>d</code> when <code>c</code> is 1, and <code>8'bzzzz_zzzz</code> in the else clause, so <code>o</code> goes to high impedance: a tri-state control. The same buffer can be written in one line as <code>assign o = c ? d : 8'bz;</code>. The Artix-7 FPGA has no internal tri-state buses, so high impedance is realized only at the I/O pins. When <code>bus1</code> is the top module, Vivado places an OBUFT on each bit of <code>o</code>; inside a design, Vivado converts the tri-state into multiplexer logic and reports a warning.</p>
+
+<script type="text/x-verilog" data-cap="List 1-3-2&emsp;Verilog always block that results in implied memory (latch)">
+// bus2.v
+module bus2 (
+    input  wire [7:0] d,
+    input  wire       c,
+    output reg  [7:0] o
+);
+    always @(*) begin
+        if (c == 1'b1)
+            o = d;               // no else : o keeps its value
+    end
+endmodule
+</script>
+<p>List 1-3-2 does not specify the else clause. If <code>c = 1</code>, <code>d</code> is loaded into <code>o</code>. When <code>c = 0</code>, <code>o</code> must <b>retain its current value</b>; the outputs are said to have implied memory. Vivado synthesizes a level-sensitive latch (LDCE) for each bit and reports the warning "inferring latch" in the synthesis log. Latches are normally unwanted in synchronous FPGA designs: a combinational <code>always</code> block should assign every output in every branch, or assign a default value at the beginning.</p>
+
+<script type="text/x-verilog" data-cap="List 1-3-3&emsp;Verilog always block for a D flip-flop">
+// buse2.v
+module buse2 (
+    input  wire [7:0] d,
+    input  wire       c,
+    output reg  [7:0] o
+);
+    always @(posedge c) begin
+        o <= d;
+    end
+endmodule
+</script>
+
+<div class="demo" id="demoLatch">
+<h4>Interactive: three coding styles (bus1 / bus2 / buse2)</h4>
+<p style="margin:0 0 6px">d = <input type="text" id="ld" value="A5" maxlength="2"> (hex)&emsp;c = <label><input type="checkbox" id="lc"> 1</label>&emsp;<span style="color:var(--mut)">Change d and c and watch the outputs; buse2 samples only when c goes 0→1.</span></p>
+<div class="row">
+<div><b>bus1</b> (combinational, tri-state)<br>o = <span class="reg" id="o1v">zz</span></div>
+<div><b>bus2</b> (latch)<br>o = <span class="reg" id="o2v">xx</span></div>
+<div><b>buse2</b> (D flip-flop)<br>o = <span class="reg" id="o3v">xx</span></div>
+</div>
+</div>
+
+<p>A D flip-flop changes its output at the edge of a controlling clock. <code>always @(posedge c)</code> means the block executes only at the <b>rising edge</b> of <code>c</code>; for the falling edge use <code>negedge</code>. In an edge-triggered block, use the nonblocking assignment <code>&lt;=</code> for register outputs (the difference from <code>=</code> is discussed in 1-7).</p>
+
+<script type="text/x-verilog" data-cap="List 1-3-4&emsp;Verilog always block for D flip-flops with asynchronous reset">
+// busgb2.v
+module busgb2 (
+    input  wire [7:0] d,
+    input  wire       c, rst,
+    output reg  [7:0] o
+);
+    always @(posedge c or posedge rst) begin
+        if (rst)
+            o <= 8'b0000_0000;    // asynchronous clear
+        else
+            o <= d;
+    end
+endmodule
+</script>
+<p>Because the reset must act immediately without waiting for the clock, <code>rst</code> is also included in the sensitivity list as <code>posedge rst</code>, and it is tested first in the <code>if</code> statement. Vivado maps this code to FDCE flip-flops (D flip-flop with clock enable and asynchronous clear).</p>
+<div class="note"><b>Attention!</b> If the reset is written only inside <code>always @(posedge c)</code>, for example <code>if (rst) o &lt;= 8'd0; else o &lt;= d;</code>, the reset takes effect only at the rising clock edge and becomes a <b>synchronous reset</b> (Vivado maps it to FDRE). AMD Xilinx recommends synchronous, active-high resets in FPGA designs whenever possible.</div>
+<div class="quiz" data-sec="s3"></div>
+</section>
+
+<!-- ===== 1-4 ===== -->
+<section id="s4">
+<h2>1-4&emsp;Input Output Table Array Using Verilog</h2>
+<p>Verilog does not have a dedicated truth table statement. However, the <code>case</code> statement can describe a table structure, and a two-dimensional array (memory) can describe a look-up table. List 1-4-1 shows a case statement for a 7-segment LED decoder. The statement begins with <code>case</code> followed by the selection expression in parentheses, lists the possible values as case items, and ends with <code>endcase</code>. <code>s[6]</code> to <code>s[0]</code> drive segments a to g, and a segment lights when its bit is 1.</p>
+<script type="text/x-verilog" data-cap="List 1-4-1&emsp;An always block with case statement that specifies the truth table of a 7-segment decoder">
+// sevsegi.v
+module sevsegi (
+    input  wire [3:0] x,
+    output reg  [6:0] s           // s[6:0] = segment a..g
+);
+    always @(*) begin : decoder
+        case (x)
+            4'd0  : s = 7'b1111110;   // 0
+            4'd1  : s = 7'b0110000;   // 1
+            4'd2  : s = 7'b1101101;   // 2
+            4'd3  : s = 7'b1111001;   // 3
+            4'd4  : s = 7'b0110011;   // 4
+            4'd5  : s = 7'b1011011;   // 5
+            4'd6  : s = 7'b1011111;   // 6
+            4'd7  : s = 7'b1110000;   // 7
+            4'd8  : s = 7'b1111111;   // 8
+            4'd9  : s = 7'b1111011;   // 9
+            4'd10 : s = 7'b1110111;   // A
+            4'd11 : s = 7'b0011111;   // b
+            4'd12 : s = 7'b1001110;   // C
+            4'd13 : s = 7'b0111101;   // d
+            4'd14 : s = 7'b1001111;   // E
+            4'd15 : s = 7'b1000111;   // F
+        endcase
+    end
+endmodule
+</script>
+<div class="demo">
+<h4>Interactive: 7-segment display</h4>
+<p style="margin:0">x = <input type="range" id="sx" min="0" max="15" value="0"> <span class="reg" id="sxv">0</span>&emsp;s[6:0] = <span class="reg" id="ssv">1111110</span></p>
+<svg viewBox="0 0 100 150" width="110" id="seg"></svg>
+</div>
+<p>Another method is a two-dimensional array. <code>reg [6:0] ys [0:15];</code> defines sixteen elements, each a 7-bit vector, which are loaded in sequence by the <code>initial</code> block. The element selected by <code>x</code>, <code>ys[x]</code>, is assigned to the output <code>s</code>. Vivado synthesizes such an array with constant contents as a ROM, implemented in LUTs or block RAM.</p>
+<script type="text/x-verilog" data-cap="List 1-4-2&emsp;Two-dimensional array to represent the truth table of a seven-segment decoder">
+// sevsegt.v
+module sevsegt (
+    input  wire [3:0] x,
+    output wire [6:0] s
+);
+    reg [6:0] ys [0:15];          // 16 x 7-bit array (ROM)
+    initial begin
+        ys[0]  = 7'b1111110;      // 0
+        ys[1]  = 7'b0110000;      // 1
+        ys[2]  = 7'b1101101;      // 2
+        ys[3]  = 7'b1111001;      // 3
+        ys[4]  = 7'b0110011;      // 4
+        ys[5]  = 7'b1011011;      // 5
+        ys[6]  = 7'b1011111;      // 6
+        ys[7]  = 7'b1110000;      // 7
+        ys[8]  = 7'b1111111;      // 8
+        ys[9]  = 7'b1111011;      // 9
+        ys[10] = 7'b1110111;      // A
+        ys[11] = 7'b0011111;      // b
+        ys[12] = 7'b1001110;      // C
+        ys[13] = 7'b0111101;      // d
+        ys[14] = 7'b1001111;      // E
+        ys[15] = 7'b1000111;      // F
+    end
+    assign s = ys[x];
+endmodule
+</script>
+<p>For a large table, the contents can be stored in a text file and loaded with <code>$readmemb("seg7.mem", ys);</code> (binary) or <code>$readmemh</code> (hexadecimal) inside the <code>initial</code> block. The <code>*.mem</code> file is added to the Vivado project as a design source.</p>
+<p>When the case statement is used as in List 1-4-1, notice that during simulation the input <code>x</code> may also contain <code>x</code> or <code>z</code>, which match no case item. List 1-4-3 therefore adds a <code>default</code> item that sets the output to 0. A default item also guarantees that the output is assigned in every condition, which is the safest way to prevent an unwanted latch.</p>
+<script type="text/x-verilog" data-cap="List 1-4-3&emsp;Case statement with default item to describe the truth table of a seven-segment decoder">
+// sevsegw.v
+module sevsegw (
+    input  wire [3:0] x,
+    output reg  [6:0] s
+);
+    always @(*) begin : decoder
+        case (x)
+            4'b0000 : s = 7'b1111110;   // 0
+            4'b0001 : s = 7'b0110000;   // 1
+            4'b0010 : s = 7'b1101101;   // 2
+            4'b0011 : s = 7'b1111001;   // 3
+            4'b0100 : s = 7'b0110011;   // 4
+            4'b0101 : s = 7'b1011011;   // 5
+            4'b0110 : s = 7'b1011111;   // 6
+            4'b0111 : s = 7'b1110000;   // 7
+            4'b1000 : s = 7'b1111111;   // 8
+            4'b1001 : s = 7'b1111011;   // 9
+            4'b1010 : s = 7'b1110111;   // A
+            4'b1011 : s = 7'b0011111;   // b
+            4'b1100 : s = 7'b1001110;   // C
+            4'b1101 : s = 7'b0111101;   // d
+            4'b1110 : s = 7'b1001111;   // E
+            4'b1111 : s = 7'b1000111;   // F
+            default : s = 7'b0000000;
+        endcase
+    end
+endmodule
+</script>
+<div class="quiz" data-sec="s4"></div>
+</section>
+
+<!-- ===== 1-5 ===== -->
+<section id="s5">
+<h2>1-5&emsp;Arithmetic and Compare Circuits in Verilog</h2>
+<p>Besides combinational logic, Verilog can describe arithmetic operations and comparators directly with the operators <code>+</code>, <code>-</code>, <code>*</code>, <code>==</code>, <code>!=</code>, <code>&gt;</code>, <code>&lt;</code>, <code>&gt;=</code> and <code>&lt;=</code>. List 1-5-1 applies <code>if-else if</code> to distinguish the conditions of an 8-bit comparator. Note that <b>every output is given a value in every branch</b>, so no latch is generated.</p>
+<script type="text/x-verilog" data-cap="List 1-5-1&emsp;Using if-else if conditional statement to define a comparator circuit">
+// comp8v.v
+module comp8v (
+    input  wire [7:0] a, b,
+    output reg        aequb, agreatb, alessb
+);
+    always @(*) begin
+        if (a == b) begin
+            aequb = 1'b1;  agreatb = 1'b0;  alessb = 1'b0;
+        end
+        else if (a > b) begin
+            aequb = 1'b0;  agreatb = 1'b1;  alessb = 1'b0;
+        end
+        else begin                 // a < b
+            aequb = 1'b0;  agreatb = 1'b0;  alessb = 1'b1;
+        end
+    end
+endmodule
+</script>
+<p>The data flow of a selection can be described more concisely by the conditional operator <code>? :</code>. It is used in a continuous assignment, so it does not need an <code>always</code> block, and the order of assignments in a module does not matter. The syntax is:</p>
+<script type="text/x-verilog" data-cap="Conditional operator syntax">
+assign  target = (condition) ? value_if_true : value_if_false ;
+</script>
+<script type="text/x-verilog" data-cap="List 1-5-2&emsp;Using conditional operator to represent a comparator circuit and bidirectional port">
+// iotyp.v
+module iotyp (
+    input  wire [3:0] a, b,
+    inout  wire [3:0] dio,
+    output wire [3:0] o,
+    input  wire       s,
+    output wire       equals
+);
+    assign equals = (a == b) ? 1'b1 : 1'b0;
+    assign dio    = (s == 1'b1) ? (a + b) : 4'bzzzz;
+    assign o      = a ^ b ^ dio;
+endmodule
+</script>
+<p>Ports <code>dio</code> are declared as <code>inout</code> bidirectional ports. When <code>s = 1</code>, the sum <code>a + b</code> drives <code>dio</code> as outputs; when <code>s = 0</code>, <code>dio</code> is in high impedance and serves as inputs, which are read by <code>a ^ b ^ dio</code>. An <code>inout</code> port must be declared as <code>wire</code> and driven by a continuous assignment. Analyze List 1-5-2 in Vivado and observe that an IOBUF (bidirectional buffer) is inserted on each <code>dio</code> pin; port directions can be checked in the I/O Ports window or with the Tcl command <code>report_io</code> after implementation.</p>
+<p>A <code>case</code> statement inside an <code>always</code> block can also describe an ALU. The selection inputs <code>s[2:0]</code> choose one of eight expressions of the two 8-bit operands <code>a</code> and <code>b</code>, and the result is assigned to the 9-bit output <code>d</code>.</p>
+<script type="text/x-verilog" data-cap="List 1-5-3&emsp;Using case statement to describe an ALU unit with unsigned numbers">
+// valu8.v
+module valu8 (
+    input  wire [7:0] a, b,
+    input  wire [2:0] s,
+    output reg  [8:0] d
+);
+    always @(*) begin
+        case (s)
+            3'b000 : d = {1'b0, a} & {1'b0, b};
+            3'b001 : d = {1'b0, a} ^ {1'b0, b};
+            3'b010 : d = {1'b0, a} | {1'b0, b};
+            3'b011 : d = ~{1'b0, a};
+            3'b100 : d = {1'b0, a} + {1'b0, b};
+            3'b101 : d = {1'b0, a} - {1'b0, b};
+            3'b110 : d = {1'b0, a} + 9'd1;
+            3'b111 : d = {1'b0, a} - 9'd1;
+            default: d = {1'b0, a};
+        endcase
+    end
+endmodule
+</script>
+<div class="demo">
+<h4>Interactive: valu8 ALU</h4>
+<p style="margin:0">a = <input type="text" id="aa" value="C8" maxlength="2"> b = <input type="text" id="ab" value="64" maxlength="2"> (hex)&emsp;s = <select id="as"><option value="0">000 AND</option><option value="1">001 XOR</option><option value="2">010 OR</option><option value="3">011 NOT a</option><option value="4" selected>100 a+b</option><option value="5">101 a−b</option><option value="6">110 a+1</option><option value="7">111 a−1</option></select></p>
+<p style="margin:6px 0 0">d[8:0] = <span class="reg" id="ad" style="min-width:8em">—</span>&emsp;hex <span class="reg" id="adh">—</span>&emsp;(d[8] is the carry / borrow)</p>
+</div>
+<div class="note"><b>Attention!</b> The result <code>d</code> has 9 bits but the inputs have only 8, so a 0 is concatenated with <code>{ }</code> to create 9-bit operands and the carry or borrow appears in <code>d[8]</code>. Verilog extends operands to the width of the largest operand or the assignment target before the operation, filling with 0 for unsigned numbers; writing the extension explicitly makes the intended width clear and avoids Vivado's width-mismatch warnings.<br>Also, <code>wire</code> and <code>reg</code> vectors are <b>unsigned</b> by default. To use two's complement signed numbers, declare the signals with <code>signed</code> (e.g. <code>input wire signed [7:0] a</code>) or convert with <code>$signed()</code>; the MSB is then the sign bit, and comparison, extension and shifting behave differently. <b>If any operand of an expression is unsigned, the whole expression is evaluated as unsigned.</b></div>
+<div class="quiz" data-sec="s5"></div>
+</section>
+
+<!-- ===== 1-6 ===== -->
+<section id="s6">
+<h2>1-6&emsp;Counter Applications in Verilog</h2>
+<p>Verilog describes a counter as a <code>reg</code> vector updated in an edge-triggered <code>always</code> block. The width of the vector determines the counting range, and a <code>parameter</code> can make the width adjustable. In List 1-6-1, <code>always @(posedge c)</code> specifies a counter with synchronous load <code>ld</code> and enable <code>ena</code>. At each positive clock edge, if <code>ld = 1</code> the data <code>d</code> is loaded; otherwise if <code>ena = 1</code> the counter is incremented by 1; otherwise it keeps its value. Since only the clock appears in the sensitivity list, both load and enable are synchronous.</p>
+<script type="text/x-verilog" data-cap="List 1-6-1&emsp;Using always @(posedge c) to represent a synchronous counter">
+// count8.v
+module count8 (
+    input  wire [7:0] d,
+    input  wire       c, ena, ld,
+    output reg  [7:0] o
+);
+    always @(posedge c) begin
+        if (ld)
+            o <= d;                // synchronous load
+        else if (ena)
+            o <= o + 8'd1;         // count up
+    end
+endmodule
+</script>
+<div class="demo" id="demoCnt">
+<h4>Interactive: count8</h4>
+<p style="margin:0">d = <input type="text" id="cd" value="F8" maxlength="2"> (hex)&emsp;<label><input type="checkbox" id="cld"> ld</label>&emsp;<label><input type="checkbox" id="cen" checked> ena</label>&emsp;<button id="ctick">Clock rising edge ↑</button><button class="alt" id="cauto">Auto / Stop</button></p>
+<p style="margin:6px 0 0">o = <span class="reg" id="co" style="min-width:5em">00</span> <span id="cbin" style="font-family:Consolas,monospace;color:var(--mut)">00000000</span>&emsp;<span style="color:var(--mut)">(Load F8 and keep counting to see FF wrap around to 00.)</span></p>
+</div>
+<p>List 1-6-2 is a two-digit decimal (BCD) counter with parallel-load and enable inputs. It employs two 4-bit registers, <code>cnta</code> and <code>cntb</code>, as the units and tens digits. The condition <code>cnta &gt;= 9</code> is tested at each positive clock edge when <code>ena = 1</code>. If it is satisfied, <code>cnta</code> is cleared and the tens digit <code>cntb</code> is incremented (or cleared after 9); otherwise <code>cnta</code> is incremented. Note that <code>cnta</code> is on the left side of a nonblocking assignment in a clocked block, so it is the Q output of D flip-flops, while the right-hand expression computes the next value applied to the D inputs.</p>
+<script type="text/x-verilog" data-cap="List 1-6-2&emsp;Code of 2-digit decimal counter that has load and enable inputs">
+// count99.v
+module count99 (
+    input  wire       c, ena, ld,
+    input  wire [7:0] d,
+    output wire [3:0] oa, ob
+);
+    reg [3:0] cnta, cntb;
+    always @(posedge c) begin
+        if (ld) begin
+            cnta <= d[3:0];
+            cntb <= d[7:4];
+        end
+        else if (ena) begin
+            if (cnta >= 4'd9) begin
+                cnta <= 4'd0;
+                if (cntb >= 4'd9)
+                    cntb <= 4'd0;
+                else
+                    cntb <= cntb + 4'd1;
+            end
+            else
+                cnta <= cnta + 4'd1;
+        end
+    end
+    assign oa = cnta;
+    assign ob = cntb;
+endmodule
+</script>
+<p>List 1-6-3 is an up/down counter with parallel-load <code>ld</code>, enable <code>ena</code> and up/down control <code>ud</code>. If <code>ud = 1</code> the count is incremented; if <code>ud = 0</code> it is decremented by 1. The width is defined as a parameter <code>SIZE</code> with default 8. The value can be overridden when the module is instantiated, for example <code>countud #(.SIZE(16)) u1 (...);</code> creates a 16-bit counter.</p>
+<script type="text/x-verilog" data-cap="List 1-6-3&emsp;Code for up/down counter that has load, enable and up/down inputs">
+// countud.v
+module countud #(
+    parameter SIZE = 8
+)(
+    input  wire [SIZE-1:0] d,
+    input  wire            c, ena, ld, ud,
+    output reg  [SIZE-1:0] o
+);
+    always @(posedge c) begin
+        if (ld)
+            o <= d;
+        else if (ena) begin
+            if (ud)
+                o <= o + 1'b1;     // count up
+            else
+                o <= o - 1'b1;     // count down
+        end
+    end
+endmodule
+</script>
+<p>The counters above are binary counters, so an 8-bit counter counts from 0 to 255 and wraps around automatically. If a different modulus is required, compare the counter with the final count and clear it, as done for the BCD digits in List 1-6-2. The <code>integer</code> type in Verilog is a 32-bit signed variable, suitable for loop indices and constants, but counters should be declared as <b>vectors with an explicit width</b> so that the hardware size is clear.</p>
+<div class="quiz" data-sec="s6"></div>
+</section>
+
+<!-- ===== 1-7 ===== -->
+<section id="s7">
+<h2>1-7&emsp;Blocking and Nonblocking Assignments for Storage</h2>
+<p>Verilog has two kinds of procedural assignments. The <b>blocking assignment <code>=</code></b> takes effect immediately, so the following statements in the same block see the new value. The <b>nonblocking assignment <code>&lt;=</code></b> evaluates the right-hand side immediately, but updates the left-hand side only at the end of the current time step, after all blocks triggered by the same clock edge have been evaluated. Therefore, when blocking assignments are used, the order of the statements has a significant meaning for the function of the circuit.</p>
+<script type="text/x-verilog" data-cap="List 1-7-1&emsp;Circuit structures with different order of blocking and nonblocking assignments">
+// vari.v
+module vari (
+    input  wire di, si, pi, clk,
+    output reg  dout, sout, pout
+);
+    reg a1, b1;                    // used by block 1
+    reg a2, b2;                    // used by block 2
+    reg c,  d;                     // used by block 3
+    // block 1 : blocking, from output to input -> 3 flip-flops
+    always @(posedge clk) begin : var1
+        dout <= b1;
+        b1    = a1;
+        a1    = di;
+    end
+    // block 2 : blocking, from input to output -> 1 flip-flop
+    always @(posedge clk) begin : var2
+        a2    = pi;
+        b2    = a2;
+        pout <= b2;
+    end
+    // block 3 : nonblocking -> 3 flip-flops
+    always @(posedge clk) begin : var3
+        sout <= d;
+        d    <= c;
+        c    <= si;
+    end
+endmodule
+</script>
+<ul>
+<li><b>block 1</b>: written from output to input. <code>dout &lt;= b1</code> uses the old value of <code>b1</code>, then <code>b1 = a1</code> copies the old <code>a1</code>, and finally <code>a1 = di</code>. Every variable is read before it is updated, so all three keep their values: a <b>three-stage shift register</b>.</li>
+<li><b>block 2</b>: the opposite order. <code>a2 = pi</code> updates immediately, <code>b2 = a2</code> gets the new value, and <code>pout &lt;= b2</code> stores <code>pi</code> directly. <code>a2</code> and <code>b2</code> are only temporary results, so this is a <b>single D flip-flop</b>.</li>
+<li><b>block 3</b>: nonblocking only. All right-hand sides are sampled before any update, so the result is a <b>three-stage shift register</b> no matter in which order the statements are written.</li>
+</ul>
+<div class="demo" id="demoNB">
+<h4>Interactive: step through the three blocks</h4>
+<p style="margin:0">Input di = pi = si = <label><input type="checkbox" id="nbin"> 1</label>&emsp;<button id="nbstep">Clock rising edge ↑</button><button class="alt" id="nbreset">Reset</button>&emsp;<span style="color:var(--mut)">Set the input to 1 and press the clock repeatedly to compare a 1-stage and a 3-stage delay.</span></p>
+<div class="row" style="margin-top:8px">
+<div><b>block 1 (blocking, output→input)</b><br>a1<span class="reg" id="a1">0</span>b1<span class="reg" id="b1">0</span>dout<span class="reg" id="dout">0</span></div>
+<div><b>block 2 (blocking, input→output)</b><br>pout<span class="reg" id="pout">0</span><br><span style="color:var(--mut)">a2 and b2 are temporaries, not storage</span></div>
+<div><b>block 3 (nonblocking)</b><br>c<span class="reg" id="nc">0</span>d<span class="reg" id="nd">0</span>sout<span class="reg" id="sout">0</span></div>
+</div>
+<p id="nblog" style="font:.85rem Consolas,monospace;color:var(--mut);margin:8px 0 0">Clock edges: 0</p>
+</div>
+<div class="note"><b>Attention!</b> To avoid mismatches between simulation and hardware, follow two basic rules: <b>use nonblocking <code>&lt;=</code> in edge-triggered (sequential) <code>always</code> blocks, and blocking <code>=</code> in combinational <code>always @(*)</code> blocks</b>. A <code>wire</code> represents a node in the circuit and a <code>reg</code> represents the value stored by one block, so each signal must be driven from <b>only one place</b>. If a <code>reg</code> is assigned in two different <code>always</code> blocks, or a <code>wire</code> is driven by two <code>assign</code> statements (except for tri-state buses), the signals are shorted together and Vivado stops with a multi-driven net error.</div>
+<div class="quiz" data-sec="s7"></div>
+</section>
+
+<!-- ===== 1-8 ===== -->
+<section id="s8">
+<h2>1-8&emsp;Finite State Machine Description in Verilog</h2>
+<p>A finite state machine (FSM) is easy and flexible to describe with an HDL, and a proper coding style is very important. The common <b>two-always style</b>:</p>
+<ol>
+<li><b>State register</b>: edge-triggered, introduces the flip-flops. It defines the asynchronous reset, where <code>prest_state</code> takes the value <code>S0</code> when <code>reset = 1</code>, and after each positive clock edge <code>prest_state</code> takes the value of <code>next_state</code>.</li>
+<li><b>Transitions and outputs</b>: a combinational circuit. A <code>case</code> statement determines <code>next_state</code> and the outputs from <code>prest_state</code> and the inputs <code>refresh</code> and <code>cs</code>.</li>
+</ol>
+<p>List 1-8-1 is a controller that generates the row address strobe (RAS) and column address strobe (CAS) of a dynamic RAM. It responds to the inputs <code>reset</code>, <code>refresh</code> and chip select (<code>cs</code>) and generates the active-low <code>ras</code>, <code>cas</code> and a <code>ready</code> signal. All state transitions are synchronized with <code>clk</code>. The five states are constants defined with <code>localparam</code> in a 3-bit vector. In the combinational block, default values are assigned at the beginning so that no latch is generated.</p>
+<script type="text/x-verilog" data-cap="List 1-8-1&emsp;Control circuit for the row and column address strobes of a dynamic RAM">
+// ras_cas.v
+module ras_cas (
+    input  wire clk, cs, refresh, reset,
+    output reg  ras, cas, ready
+);
+    localparam S0 = 3'd0, S1 = 3'd1, S2 = 3'd2,
+               S3 = 3'd3, S4 = 3'd4;
+    reg [2:0] prest_state, next_state;
+    // state register
+    always @(posedge clk or posedge reset) begin : registers
+        if (reset)
+            prest_state <= S0;
+        else
+            prest_state <= next_state;
+    end
+    // next state and output logic
+    always @(*) begin : transition
+        ras = 1'b1;  cas = 1'b1;  ready = 1'b1;   // default values
+        next_state = S0;
+        case (prest_state)
+            S0 : begin
+                ras = 1'b1;  cas = 1'b1;  ready = 1'b1;
+                if (refresh)
+                    next_state = S3;
+                else if (cs)
+                    next_state = S1;
+                else
+                    next_state = S0;
+            end
+            S1 : begin
+                ras = 1'b0;  cas = 1'b1;  ready = 1'b0;
+                next_state = S2;
+            end
+            S2 : begin
+                ras = 1'b0;  cas = 1'b0;  ready = 1'b0;
+                if (cs == 1'b0)
+                    next_state = S0;
+                else
+                    next_state = S2;
+            end
+            S3 : begin
+                ras = 1'b1;  cas = 1'b0;  ready = 1'b0;
+                next_state = S4;
+            end
+            S4 : begin
+                ras = 1'b0;  cas = 1'b0;  ready = 1'b0;
+                next_state = S0;
+            end
+            default : next_state = S0;
+        endcase
+    end
+endmodule
+</script>
+<div class="demo" id="demoFSM">
+<h4>Interactive: the ras_cas state machine</h4>
+<svg viewBox="-10 -30 560 290" width="100%" style="max-width:600px" id="fsvg">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker></defs>
+  <g stroke="#8b949e" fill="none" stroke-width="1.6" marker-end="url(#ah)">
+    <path d="M100 112L172 74"/><path d="M252 60H318"/>
+    <path d="M350 32Q230 -22 92 100"/>
+    <path d="M100 148L172 186"/><path d="M252 200H318"/>
+    <path d="M350 228Q230 280 92 160"/>
+  </g>
+  <text x="108" y="82">cs</text><text x="108" y="196">refresh</text><text x="150" y="-4">~cs (S2→S0)</text><text x="260" y="268">S4→S0</text><text x="262" y="52">→</text><text x="262" y="192">→</text>
+  <g class="st" id="gS0"><circle cx="70" cy="130" r="30"/><text x="58" y="135">S0</text></g>
+  <g class="st" id="gS1"><circle cx="210" cy="60" r="30"/><text x="198" y="65">S1</text></g>
+  <g class="st" id="gS2"><circle cx="350" cy="60" r="30"/><text x="338" y="65">S2</text></g>
+  <g class="st" id="gS3"><circle cx="210" cy="200" r="30"/><text x="198" y="205">S3</text></g>
+  <g class="st" id="gS4"><circle cx="350" cy="200" r="30"/><text x="338" y="205">S4</text></g>
+</svg>
+<p style="margin:0">Inputs: <label><input type="checkbox" id="fcs"> cs</label>&emsp;<label><input type="checkbox" id="frf"> refresh</label>&emsp;<button id="fstep">Clock rising edge ↑</button><button class="alt" id="frst">reset</button></p>
+<p style="margin:6px 0 0">Current state <span class="reg" id="fst">S0</span>&emsp;ras<span class="reg" id="fras">1</span>cas<span class="reg" id="fcas">1</span>ready<span class="reg" id="frdy">1</span>&emsp;<span id="fnext" style="color:var(--mut)"></span></p>
+</div>
+<h3>The states</h3>
+<table>
+<tr><th>State</th><th>ras</th><th>cas</th><th>ready</th><th>Meaning and transitions</th></tr>
+<tr><td>S0</td><td>1</td><td>1</td><td>1</td><td>Idle, ready for a new request. <code>refresh</code> → S3; otherwise <code>cs</code> → S1; otherwise stay in S0</td></tr>
+<tr><td>S1</td><td>0</td><td>1</td><td>0</td><td>RAS active: the DRAM latches the row address; next clock → S2</td></tr>
+<tr><td>S2</td><td>0</td><td>0</td><td>0</td><td>CAS also active: the column address is latched and the location can be read or written; stay while <code>cs = 1</code>, return to S0 when <code>cs = 0</code></td></tr>
+<tr><td>S3</td><td>1</td><td>0</td><td>0</td><td>CAS-before-RAS refresh: the DRAM uses its internal refresh address counter; one clock later → S4</td></tr>
+<tr><td>S4</td><td>0</td><td>0</td><td>0</td><td>Performs the refresh; one clock later → S0</td></tr>
+</table>
+<p>In conclusion, from the initial state S0 the machine enters S3 and S4 to refresh the DRAM if <code>refresh = 1</code>, or enters S1 and S2 for a read/write access if <code>cs = 1</code>.</p>
+<p>During synthesis, Vivado automatically recognizes the state machine and may re-encode the states; the encoding table is printed in the synthesis log. The encoding can be specified with the attribute <code>(* fsm_encoding = "one_hot" *)</code> (or <code>"sequential"</code>, <code>"gray"</code>, <code>"johnson"</code>, <code>"none"</code>) placed before the declaration of <code>prest_state</code>.</p>
+<div class="quiz" data-sec="s8"></div>
+</section>
+
+<!-- ===== 1-9 ===== -->
+<section id="s9">
+<h2>1-9&emsp;Verilog Circuit Module Using Subcircuits</h2>
+<p>In Verilog, a module can be used as a subcircuit (component) of another module by <b>instantiation</b>. The module is instantiated by writing the module name, an optional parameter value list <code>#( )</code>, the instance name and the port connections. The ports can be connected <b>by position</b>, in the same order as in the module declaration, or <b>by name</b> using <code>.port_name(signal_name)</code>. Connection by name is recommended because it does not depend on the order of the ports.</p>
+<p>Vivado also provides ready-made, optimized circuit modules in the IP Catalog. For example, select IP Catalog → Basic Elements → Counters → Binary Counter, set the output width, enable the Clock Enable, Synchronous Clear, Up/Down and Load options in the customization dialog, then click Generate. Vivado creates the IP and an instantiation template file (<code>*.veo</code>), which can be opened from IP Sources → Instantiation Template. List 1-9-1 shows the template of a 16-bit Binary Counter IP; copy it into the parent module and replace <code>your_instance_name</code> and the signal names in parentheses.</p>
+<script type="text/x-verilog" data-cap="List 1-9-1&emsp;Instantiation template of the Binary Counter IP (c_counter_binary) in Vivado">
+// c_counter_binary_0.veo  (generated by Vivado IP Catalog)
+c_counter_binary_0 your_instance_name (
+    .CLK  (CLK),     // input  wire CLK
+    .CE   (CE),      // input  wire CE
+    .SCLR (SCLR),    // input  wire SCLR
+    .UP   (UP),      // input  wire UP
+    .LOAD (LOAD),    // input  wire LOAD
+    .L    (L),       // input  wire [15 : 0] L
+    .Q    (Q)        // output wire [15 : 0] Q
+);
+</script>
+<p>List 1-9-2 is an 8-bit loadable up/down counter whose output is displayed by two 7-segment decoders. The module <code>countud</code> of List 1-6-3 and the module <code>sevsegw</code> of List 1-4-3 are instantiated as subcircuits in the module <code>dec27s</code>. Since the 8-bit counter output is separated into two 4-bit values that drive the decoders, the module declares <code>cnta</code>, <code>cntb</code>, <code>dpa</code>, <code>dpb</code> and <code>cnt</code> as interconnections.</p>
+<script type="text/x-verilog" data-cap="List 1-9-2&emsp;Using module instances as subcircuits of two 7-segment display circuits">
+// dec27s.v
+module dec27s (
+    input  wire [7:0] d,
+    input  wire       c, ena, ld, ud,
+    output wire [6:0] sa, sb
+);
+    wire [3:0] cnta, cntb;
+    wire [6:0] dpa, dpb;
+    wire [7:0] cnt;
+    // connection by position
+    countud #(8) count (d, c, ena, ld, ud, cnt);
+    assign cnta = cnt[3:0];
+    assign cntb = cnt[7:4];
+    // connection by name
+    sevsegw dec1 (.x(cnta), .s(dpa));
+    sevsegw dec2 (.x(cntb), .s(dpb));
+    assign sa = dpa;
+    assign sb = dpb;
+endmodule
+</script>
+<ul>
+<li><code>countud #(8) count (d, c, ena, ld, ud, cnt);</code>: <code>#(8)</code> sets <code>SIZE</code> to 8; ports are connected <b>by position</b>, so they must be listed in the same order as in the <code>countud</code> declaration (d→d, c→c, ena→ena, ld→ld, ud→ud, cnt→o).</li>
+<li><code>sevsegw dec1 (.x(cnta), .s(dpa));</code>: connects <code>cnta</code> and <code>dpa</code> to ports <code>x</code> and <code>s</code> <b>by name</b>.</li>
+<li><code>assign cnta = cnt[3:0];</code> takes the four least-significant bits and <code>assign cntb = cnt[7:4];</code> the four most-significant bits. Finally <code>dpa</code> and <code>dpb</code> are connected to the output ports <code>sa</code> and <code>sb</code>.</li>
+</ul>
+<div class="demo">
+<h4>Hierarchy</h4>
+<pre style="background:var(--code)">dec27s  (top)
+ ├─ count : countud #(8)   → cnt[7:0]
+ │            ├─ cnt[3:0] → cnta
+ │            └─ cnt[7:4] → cntb
+ ├─ dec1  : sevsegw  (x = cnta → s = dpa → sa)
+ └─ dec2  : sevsegw  (x = cntb → s = dpb → sb)</pre>
+</div>
+<div class="note"><b>Attention!</b> The source files of all subcircuits (<code>countud.v</code> and <code>sevsegw.v</code> in this example) must be added to the same Vivado project. The Sources window then displays the design hierarchy, with <code>dec27s</code> as the top module and <code>count</code>, <code>dec1</code> and <code>dec2</code> as its instances. If the top module is not selected automatically, right-click <code>dec27s</code> and choose Set as Top.</div>
+<div class="quiz" data-sec="s9"></div>
+</section>
+
+<footer>Verilog Fundamental Digital Circuits · Tutorial</footer>
+</main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

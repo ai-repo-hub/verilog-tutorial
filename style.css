@@ -55,3 +55,6 @@ svg text{fill:var(--fg);font:14px Consolas,monospace}
 .quiz .why{font-size:.9rem;color:var(--mut);display:none}
 footer{text-align:center;color:var(--mut);font-size:.85rem;padding:30px}
 @media(max-width:860px){#menu{display:block}nav#toc{position:fixed;left:0;top:52px;z-index:15;background:var(--card);transform:translateX(-100%);transition:.2s;width:260px}nav#toc.open{transform:none}main{padding:20px 16px 60px}}
+
+a.lang{border:1px solid var(--acc);color:var(--acc);border-radius:6px;padding:3px 12px;text-decoration:none;font-size:.9rem}
+a.lang:hover{background:var(--accbg)}

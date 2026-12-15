@@ -1,5 +1,7 @@
 (function(){
 const $=id=>document.getElementById(id);
+const EN=document.documentElement.lang==='en';
+const L=(zh,en)=>EN?en:zh;
 
 /* ---------- 程式碼區塊：上色 + 複製 ---------- */
 const KW=/\b(module|endmodule|input|output|inout|wire|reg|assign|always|initial|begin|end|if|else|case|endcase|default|posedge|negedge|or|parameter|localparam|integer|signed)\b/;
@@ -19,9 +21,9 @@ function hl(src){
 document.querySelectorAll('script[type="text/x-verilog"]').forEach(s=>{
   const code=s.textContent.replace(/^\n/,'').replace(/\s+$/,'');
   const d=document.createElement('div');d.className='listing';
-  d.innerHTML='<div class="cap">'+esc(s.dataset.cap||'')+'</div><div class="box"><pre>'+hl(code)+'</pre><button class="copy">複製</button></div>';
+  d.innerHTML='<div class="cap">'+esc(s.dataset.cap||'')+'</div><div class="box"><pre>'+hl(code)+'</pre><button class="copy">'+L('複製','Copy')+'</button></div>';
   d.querySelector('.copy').onclick=function(){
-    navigator.clipboard.writeText(code).then(()=>{this.textContent='已複製';setTimeout(()=>this.textContent='複製',1200)});
+    navigator.clipboard.writeText(code).then(()=>{this.textContent=L('已複製','Copied');setTimeout(()=>this.textContent=L('複製','Copy'),1200)});
   };
   s.replaceWith(d);
 });
@@ -40,7 +42,9 @@ $('menu').onclick=()=>$('toc').classList.toggle('open');
 links.forEach(a=>a.onclick=()=>$('toc').classList.remove('open'));
 
 /* ---------- 1-1 流程清單 ---------- */
-const flow=['Create Project：選 RTL Project，並選擇目標 FPGA 元件（例如 Artix-7 系列）','Add Sources：加入或建立 Verilog 設計檔，並設定 top module','Add Constraints：加入 *.xdc，定義每個 I/O 埠的 PACKAGE_PIN 與 IOSTANDARD','RTL Analysis：Open Elaborated Design，檢查語法並檢視 RTL 電路圖','Simulation：用 testbench 執行 Run Behavioral Simulation 驗證功能（選用）','Run Synthesis 與 Run Implementation：檢查訊息、使用率與時序報告','Generate Bitstream：產生 *.bit 檔','Open Hardware Manager：連接目標板並 Program Device'];
+const flowZH=['Create Project：選 RTL Project，並選擇目標 FPGA 元件（例如 Artix-7 系列）','Add Sources：加入或建立 Verilog 設計檔，並設定 top module','Add Constraints：加入 *.xdc，定義每個 I/O 埠的 PACKAGE_PIN 與 IOSTANDARD','RTL Analysis：Open Elaborated Design，檢查語法並檢視 RTL 電路圖','Simulation：用 testbench 執行 Run Behavioral Simulation 驗證功能（選用）','Run Synthesis 與 Run Implementation：檢查訊息、使用率與時序報告','Generate Bitstream：產生 *.bit 檔','Open Hardware Manager：連接目標板並 Program Device'];
+const flowEN=['Create Project: select RTL Project and the target FPGA device (for example an Artix-7 part).','Add Sources: add or create the Verilog design files and set the top module.','Add Constraints: add the *.xdc file that defines PACKAGE_PIN and IOSTANDARD of every I/O port.','RTL Analysis: Open Elaborated Design to check the syntax and view the RTL schematic.','Simulation: Run Behavioral Simulation with a testbench to verify the function (optional).','Run Synthesis and Run Implementation: check the messages, utilization and timing reports.','Generate Bitstream: create the *.bit file.','Open Hardware Manager: connect to the target and Program Device.'];
+const flow=EN?flowEN:flowZH;
 $('flow').innerHTML=flow.map((t,i)=>'<label style="display:block;cursor:pointer"><input type="checkbox"> <b>'+(i+1)+'.</b> '+esc(t)+'</label>').join('');
 
 /* ---------- 1-2 boolev1 ---------- */
@@ -103,7 +107,7 @@ function nbReset(){nb={a1:0,b1:0,dout:0,pout:0,c:0,d:0,sout:0,n:0,log:[]};nbShow
 function nbShow(){
   ['a1','b1','dout','pout'].forEach(k=>$(k).textContent=nb[k]);
   $('nc').textContent=nb.c;$('nd').textContent=nb.d;$('sout').textContent=nb.sout;
-  $('nblog').textContent='時脈數：'+nb.n+(nb.log.length?'　輸入歷史：'+nb.log.slice(-12).join(''):'');
+  $('nblog').textContent=L('時脈數：','Clock edges: ')+nb.n+(nb.log.length?L('　輸入歷史：','   Input history: ')+nb.log.slice(-12).join(''):'');
 }
 $('nbstep').onclick=()=>{
   const x=+$('nbin').checked;
@@ -133,14 +137,14 @@ function fShow(){
   ['S0','S1','S2','S3','S4'].forEach(s=>$('g'+s).classList.toggle('cur',s===fs));
   $('fst').textContent=fs;const o=OUT[fs];
   $('fras').textContent=o[0];$('fcas').textContent=o[1];$('frdy').textContent=o[2];
-  $('fnext').textContent='若現在送出時脈 → '+nextOf(fs,+$('fcs').checked,+$('frf').checked);
+  $('fnext').textContent=L('若現在送出時脈 → ','Next clock edge → ')+nextOf(fs,+$('fcs').checked,+$('frf').checked);
 }
 $('fstep').onclick=()=>{fs=nextOf(fs,+$('fcs').checked,+$('frf').checked);fShow()};
 $('frst').onclick=()=>{fs='S0';fShow()};
 $('fcs').onchange=$('frf').onchange=fShow;fShow();
 
 /* ---------- 小測驗 ---------- */
-const QUIZ={
+const QUIZ_ZH={
 s1:[['下列哪一種描述風格的敘述順序「不影響」電路意義？',['assign 連續指定與 gate instance','always 區塊內的敘述','task 內的敘述'],0,'結構式與資料流描述是並行的；always 區塊內才是依序計算。']],
 s2:[['下列哪個訊號宣告適合被 assign 驅動？',['reg x;','wire x;','兩者皆可'],1,'由 assign 或 primitive 驅動必須是 wire；在 always 內被指定才用 reg。'],
     ['`default_nettype none 的作用是？',['讓所有訊號預設為 reg','強制所有訊號必須先宣告','關閉所有警告'],1,'可避免打字錯誤被隱含建立成 1 位元 wire。']],
@@ -155,9 +159,25 @@ s7:[['在邊緣觸發（循序）的 always 區塊中，應該用哪種指定？
 s8:[['雙 always 風格的 FSM 中，哪一個區塊會產生正反器？',['狀態暫存器（posedge clk 的區塊）','next_state/輸出的組合區塊','兩者都會'],0,'狀態暫存器是邊緣觸發；轉移與輸出是組合電路。']],
 s9:[['countud #(8) count (d, c, ena, ld, ud, cnt); 使用的是哪種埠連接？',['依名稱','依位置','混合'],1,'沒有 .port() 形式，順序必須與模組宣告相同；依名稱連接較安全。']]
 };
+const QUIZ_EN={
+s1:[['Which description style is NOT affected by the order of the statements?',['assign continuous assignments and gate instances','Statements inside an always block','Statements inside a task'],0,'Structural and data flow descriptions are concurrent; statements inside an always block are evaluated in order.']],
+s2:[['Which declaration is suitable for a signal driven by assign?',['reg x;','wire x;','Either one'],1,'Signals driven by assign or a primitive must be wire; use reg only for signals assigned in an always block.'],
+    ['What does `default_nettype none do?',['Makes every signal a reg by default','Forces every signal to be declared first','Turns off all warnings'],1,'It prevents typing errors from silently creating 1-bit implicit wires.']],
+s3:[['A combinational always block has an if without else. What is synthesized?',['Pure combinational logic','A latch','A D flip-flop'],1,'The unassigned branch must keep its value, which is implied memory: a latch (LDCE).'],
+    ['In always @(posedge c or posedge rst), if (rst) is tested first. Which reset is this?',['Synchronous reset','Asynchronous reset','No reset'],1,'rst is in the sensitivity list, so it acts without waiting for the clock: asynchronous (FDCE).']],
+s4:[['One of the main benefits of a default item in a case statement is:',['It makes the circuit faster','It guarantees the output is assigned in every condition and prevents latches','It reduces the number of LUTs'],1,'default covers every value that is not listed, including x and z in simulation.']],
+s5:[['Why does valu8 write {1\'b0, a}?',['To make a signed','To extend to 9 bits with a leading 0 so that the carry appears in d[8]','To invert a'],1,'Making the width explicit keeps the carry/borrow from being truncated.'],
+    ['If one operand of an expression is unsigned and the others are signed, how is it evaluated?',['Signed','Unsigned','Like the first operand'],1,'If any operand is unsigned, the whole expression is evaluated as unsigned.']],
+s6:[['How do you instantiate countud as a 16-bit counter?',['countud #(.SIZE(16)) u1 (...);','countud u1 [16] (...);','countud (16) u1 (...);'],0,'Override the parameter SIZE with #( ).']],
+s7:[['Which assignment should an edge-triggered (sequential) always block use?',['blocking =','nonblocking <=','Mixing both is best'],1,'Use <= in sequential blocks and = in combinational always @(*) blocks.'],
+    ['How many flip-flops does block 2 (pout) of List 1-7-1 have?',['1','2','3'],0,'a2 and b2 are assigned before they are read, so they are just temporary values; only pout stores a value.']],
+s8:[['In the two-always FSM style, which block produces the flip-flops?',['The state register (posedge clk block)','The combinational next_state/output block','Both'],0,'The state register is edge-triggered; the transition and output block is combinational.']],
+s9:[['Which port connection does countud #(8) count (d, c, ena, ld, ud, cnt); use?',['By name','By position','Mixed'],1,'There is no .port() form, so the order must match the module declaration; connecting by name is safer.']]
+};
+const QUIZ=EN?QUIZ_EN:QUIZ_ZH;
 document.querySelectorAll('.quiz').forEach(box=>{
   const qs=QUIZ[box.dataset.sec]||[];
-  box.innerHTML='<h4>自我檢測</h4>';
+  box.innerHTML='<h4>'+L('自我檢測','Self check')+'</h4>';
   qs.forEach(([q,opts,ans,why])=>{
     const d=document.createElement('div');d.className='q';
     d.innerHTML='<div>'+esc(q)+'</div>';
@@ -167,7 +187,7 @@ document.querySelectorAll('.quiz').forEach(box=>{
       b.onclick=()=>{
         d.querySelectorAll('.opt').forEach(x=>x.classList.remove('ok','no'));
         b.classList.add(i===ans?'ok':'no');
-        w.style.display='block';w.textContent=(i===ans?'✔ 正確。':'✘ 再想想。')+why;
+        w.style.display='block';w.textContent=(i===ans?L('✔ 正確。','✔ Correct. '):L('✘ 再想想。','✘ Try again. '))+why;
       };
       d.appendChild(b);
     });
