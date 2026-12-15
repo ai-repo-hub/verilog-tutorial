@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verilog 基礎數位電路實作：互動式教學</title>
+<meta name="description" content="Verilog HDL 與 Vivado 入門：模組、行為描述、case 表格、算術電路、計數器、blocking/nonblocking、有限狀態機與子電路。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button id="menu" aria-label="目錄">☰</button>
+  <h1>Verilog 基礎數位電路實作</h1>
+  <div id="prog"></div>
+</header>
+<div class="layout">
+<nav id="toc">
+  <a href="#s1">1-1 Verilog HDL 簡介</a>
+  <a href="#s2">1-2 簡單結構描述</a>
+  <a href="#s3">1-3 行為描述與向量</a>
+  <a href="#s4">1-4 輸入輸出真值表</a>
+  <a href="#s5">1-5 算術與比較電路</a>
+  <a href="#s6">1-6 計數器</a>
+  <a href="#s7">1-7 Blocking 與 Nonblocking</a>
+  <a href="#s8">1-8 有限狀態機</a>
+  <a href="#s9">1-9 使用子電路</a>
+</nav>
+<main>
+
+<div class="hero">
+  <h2>Chapter 1　以 Verilog 實作基礎數位電路</h2>
+  <p>本教材使用 Verilog HDL 與 AMD Xilinx Vivado，從最簡單的模組開始，逐步走到計數器、狀態機與階層式設計。每個範例都可複製到 Vivado 專案中觀察 RTL 電路圖。</p>
+  <p style="color:var(--mut);margin:0">程式範例以 Vivado 2024.2 為準；文中的 <code>List x-x-x</code> 為範例編號。</p>
+</div>
+
+<!-- ===== 1-1 ===== -->
+<section id="s1">
+<h2>1-1　Verilog HDL 簡介</h2>
+<p>Verilog HDL 是硬體描述語言，標準為 IEEE 1364，後來併入 IEEE 1800（SystemVerilog）。語法與 C 語言相近，有程式經驗的人很容易上手。同一個電路可以用不同的抽象層次描述：</p>
+<table>
+<tr><th>描述風格</th><th>層次</th><th>典型寫法</th></tr>
+<tr><td>Structural（結構式）</td><td>閘級 netlist</td><td>gate primitive、module instance</td></tr>
+<tr><td>Data flow（資料流）</td><td>RTL</td><td><code>assign</code> 連續指定</td></tr>
+<tr><td>Behavioral（行為式）</td><td>行為</td><td><code>always</code> / <code>initial</code>、task、function</td></tr>
+</table>
+<p>結構式與資料流描述都是<b>並行（concurrent）</b>的：gate instance 與 <code>assign</code> 同時有效，程式碼先後順序無關。行為描述寫在 <code>always</code>、<code>initial</code> 等程序區塊內，區塊內的敘述依序執行，很像 C；但結果仍是硬體，每個 <code>always</code> 都會變成與其他區塊<b>同時運作</b>的一塊邏輯。</p>
+
+<h3>Vivado 設計流程</h3>
+<p>Vivado 專案包含三種來源檔：設計檔（<code>*.v</code>）、限制檔（<code>*.xdc</code>，指定腳位與時脈）、模擬檔（testbench <code>*.v</code>）。典型流程如下（點選可勾選進度）：</p>
+<div class="demo" id="flow"></div>
+<p>後續章節會用 RTL 電路圖（Open Elaborated Design → Schematic）與合成報告，觀察每段 Verilog 實際產生的電路。</p>
+<div class="quiz" data-sec="s1"></div>
+</section>
+
+<!-- ===== 1-2 ===== -->
+<section id="s2">
+<h2>1-2　以 Verilog 描述簡單結構</h2>
+<p>Verilog 設計由<b>模組（module）</b>組成：以 <code>module</code> 開頭、接模組名稱與埠列表，以 <code>endmodule</code> 結束。每個埠有方向（<code>input</code> / <code>output</code> / <code>inout</code>）、型別（<code>wire</code> 或 <code>reg</code>）與寬度。沒有範圍的埠是 1 位元，多位元用 <code>[7:0]</code> 這種範圍宣告。下面是 ANSI-C 風格（Verilog-2001）的一般結構：</p>
+<script type="text/x-verilog" data-cap="模組的一般結構">
+module module_name (
+    input  wire        a, b, c,
+    input  wire [7:0]  d,
+    output wire        x, y,
+    output reg  [3:0]  z,
+    inout  wire        io
+);
+    // declaration region : wire, reg, parameter, localparam ...
+    // ---------- data flow description   (assign)
+    // ---------- behavioral description  (always / initial)
+    // ---------- structural description  (module / gate instances)
+endmodule
+</script>
+<div class="note"><b>Attention!</b> 模組名稱必須以字母或底線開頭，且不可為 Verilog 關鍵字。Verilog 區分大小寫（<code>Data</code>、<code>DATA</code>、<code>data</code> 是三個不同名稱），關鍵字全為小寫。建議一個模組存成同名檔案，例如 <code>boolev1</code> 存於 <code>boolev1.v</code>。</div>
+
+<script type="text/x-verilog" data-cap="List 1-2-1　以連續指定描述簡單電路（資料流）">
+// boolev1.v
+module boolev1 (
+    input  wire a0, a1, b,
+    output wire o1, o2
+);
+    wire s;                    // internal node
+    assign o1 = s | b;         // OR
+    assign s  = a0 & ~a1;      // AND, NOT
+    assign o2 = s ^ b;         // XOR
+endmodule
+</script>
+<div class="demo">
+<h4>互動：boolev1 真值表</h4>
+<svg viewBox="0 0 420 150" width="100%" style="max-width:460px" id="bsvg">
+  <text x="4" y="32">a0</text><text x="4" y="70">a1</text><text x="4" y="128">b</text>
+  <path d="M30 28H70M30 66H50" stroke="currentColor" fill="none"/>
+  <circle cx="58" cy="66" r="4" fill="none" stroke="currentColor"/>
+  <path d="M62 66H70" stroke="currentColor"/>
+  <path d="M70 18h24q24 0 24 28t-24 28h-24z" fill="none" stroke="currentColor" stroke-width="2"/>
+  <path d="M118 46H150" stroke="currentColor"/><text x="124" y="40">s</text>
+  <path d="M150 46v-20h30M150 46v50h30" stroke="currentColor" fill="none"/>
+  <path d="M30 124H140V30H150" stroke="currentColor" fill="none" opacity=".0"/>
+  <path d="M30 124H160V36H180M160 106H180" stroke="currentColor" fill="none"/>
+  <rect x="180" y="16" width="64" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><text x="198" y="41">OR</text>
+  <rect x="180" y="86" width="64" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><text x="193" y="111">XOR</text>
+  <path d="M244 36H300M244 106H300" stroke="currentColor"/>
+  <text x="306" y="41">o1</text><text x="306" y="111">o2</text>
+</svg>
+<div>
+  <label><input type="checkbox" id="ba0"> a0</label>
+  <label><input type="checkbox" id="ba1"> a1</label>
+  <label><input type="checkbox" id="bb"> b</label>
+  　→　s=<span class="reg" id="bs">0</span> o1=<span class="reg" id="bo1">0</span> o2=<span class="reg" id="bo2">0</span>
+</div>
+</div>
+<p>埠列表決定電路的名稱與介面，模組本體的敘述決定功能。<code>a0</code>、<code>a1</code>、<code>b</code> 是輸入（輸入一定是 <code>wire</code>）；內部訊號 <code>s</code> 像電路中的一個節點：出現在指定左邊時是輸出，在右邊時是輸入。<code>assign</code> 建立<b>連續指定</b>，右邊任何訊號改變，左邊就會更新。位元運算子有 <code>~</code>（NOT）、<code>&amp;</code>（AND）、<code>|</code>（OR）、<code>^</code>（XOR）、<code>~^</code>（XNOR）。</p>
+
+<h3>資料型別與四種值</h3>
+<p><b>net（wire）</b>代表實體連線，必須持續被 <code>assign</code> 或閘／模組輸出驅動；<b>variable（reg）</b>在 <code>always</code> / <code>initial</code> 中被指定後會保存該值。注意 <code>reg</code> 不一定產生暫存器，會變成正反器、latch 或純組合邏輯，取決於 <code>always</code> 怎麼寫（見 1-3）。每個位元只有四種值：</p>
+<table><tr><td><code>0</code></td><td>邏輯 0、false</td></tr><tr><td><code>1</code></td><td>邏輯 1、true</td></tr><tr><td><code>x</code></td><td>未知（未初始化，或同時被驅動為 0 與 1）</td></tr><tr><td><code>z</code></td><td>高阻抗（三態、未驅動）</td></tr></table>
+<div class="note"><b>Attention!</b> 埠宣告若省略型別，Verilog 預設為 <code>wire</code>；埠連接中未宣告的名稱會被隱含建立成 1 位元 wire，常使打字錯誤被掩蓋。在檔案開頭加上 <code>`default_nettype none</code>，所有訊號都必須宣告，Vivado 對未宣告名稱會報錯。</div>
+
+<p>Verilog 也內建閘級 primitive：<code>and</code>、<code>or</code>、<code>xor</code>、<code>nand</code>、<code>nor</code>、<code>xnor</code>、<code>not</code>、<code>buf</code>，用於結構式描述。第一個端點是輸出，其餘為輸入。</p>
+<script type="text/x-verilog" data-cap="List 1-2-2　以閘 primitive 做結構式描述">
+// boolev2.v
+module boolev2 (
+    input  wire a, b, c,
+    output wire o1, o2
+);
+    wire s;
+    and g1 (s,  a, b);         // s  = a AND b
+    or  g2 (o1, s, c);         // o1 = s OR c
+    xor g3 (o2, s, c);         // o2 = s XOR c
+endmodule
+</script>
+<div class="note"><b>Attention!</b> 由 <code>assign</code> 或 primitive 驅動的訊號必須宣告為 <code>wire</code>；在 <code>always</code> 內被指定的訊號必須宣告為 <code>reg</code>。型別與驅動方式不符時，Vivado 在 RTL 分析與合成階段會報語法錯誤。</div>
+<div class="quiz" data-sec="s2"></div>
+</section>
+
+<!-- ===== 1-3 ===== -->
+<section id="s3">
+<h2>1-3　行為描述與向量應用</h2>
+<p><code>if-else</code>、<code>if-else if</code> 用來描述條件與循序電路，它們是程序敘述，只能放在 <code>always</code>（或 <code>initial</code>）內。<code>@</code> 後面的括號稱為<b>敏感列表（sensitivity list）</b>。組合邏輯中，區塊讀取的所有訊號都必須列入；Verilog-2001 的 <code>@(*)</code> 會自動包含全部，建議每個組合 <code>always</code> 都使用。</p>
+<div class="note"><b>Attention!</b> 敏感列表中任一訊號改變，<code>always</code> 才會被觸發並依序執行內部敘述。若漏掉訊號，模擬結果會與合成後的硬體不同。</div>
+<p>區塊內多於一個敘述要以 <code>begin</code> / <code>end</code> 包起來。一個模組可以有多個 <code>always</code>，並可與連續指定、模組 instance 並用；每個 <code>always</code> 只是電路中某一部分的獨立行為描述。</p>
+<h3>向量與數字表示</h3>
+<p>多位元埠以向量表示，範圍寫在名稱前：<code>[7:0]</code> 是 8 位元，MSB 為 7、LSB 為 0；<code>[0:11]</code> 是 12 位元，MSB 為 0、LSB 為 11。<code>d[3]</code> 選單一位元，<code>d[7:4]</code> 選一段，<code>{a, b}</code>、<code>{4{1'b0}}</code> 是串接運算。</p>
+<p>數字格式為 <code>&lt;位元數&gt;'&lt;進位&gt;&lt;值&gt;</code>，進位為 <code>b</code>（二）、<code>o</code>（八）、<code>d</code>（十）、<code>h</code>（十六）。例如 <code>1'b1</code>、<code>8'b0101_1110</code>、<code>8'bxxxx_zzzz</code>、<code>8'h5F</code>、<code>8'o75</code>、<code>8'd94</code>；底線僅供閱讀。沒有位元數與進位的 <code>9</code> 是 32 位元十進位整數。</p>
+
+<script type="text/x-verilog" data-cap="List 1-3-1　always 區塊與多位元向量（三態輸出）">
+// bus1.v
+module bus1 (
+    input  wire [7:0] d,
+    input  wire       c,
+    output reg  [7:0] o
+);
+    always @(*) begin
+        if (c == 1'b1)
+            o = d;
+        else
+            o = 8'bzzzz_zzzz;     // high impedance
+    end
+endmodule
+</script>
+<p><code>c</code> 為 1 時 <code>o = d</code>，否則輸出高阻抗，等同三態控制。同樣功能可用連續指定一行寫成 <code>assign o = c ? d : 8'bz;</code>。Artix-7 內部沒有三態匯流排，高阻抗只能實現在 I/O 腳位：bus1 作為頂層時，Vivado 會在每個 <code>o</code> 位元放置 OBUFT；若用在設計內部，Vivado 會轉成多工器邏輯並給警告。</p>
+
+<script type="text/x-verilog" data-cap="List 1-3-2　造成隱含記憶（latch）的 always 區塊">
+// bus2.v
+module bus2 (
+    input  wire [7:0] d,
+    input  wire       c,
+    output reg  [7:0] o
+);
+    always @(*) begin
+        if (c == 1'b1)
+            o = d;               // no else : o keeps its value
+    end
+endmodule
+</script>
+<p>List 1-3-2 沒有 <code>else</code>：<code>c=1</code> 時 <code>o</code> 載入 <code>d</code>；<code>c=0</code> 時 <code>o</code> 必須<b>保持原值</b>，這稱為隱含記憶。Vivado 會為每個位元合成一個 level-sensitive latch（LDCE），並在合成記錄顯示 "inferring latch" 警告。同步 FPGA 設計通常<b>不要 latch</b>：組合 <code>always</code> 應在每個分支都指定每個輸出，或在區塊開頭先給預設值。</p>
+
+<script type="text/x-verilog" data-cap="List 1-3-3　D 正反器的 always 區塊">
+// buse2.v
+module buse2 (
+    input  wire [7:0] d,
+    input  wire       c,
+    output reg  [7:0] o
+);
+    always @(posedge c) begin
+        o <= d;
+    end
+endmodule
+</script>
+
+<div class="demo" id="demoLatch">
+<h4>互動：三種寫法的差異（bus1 / bus2 / buse2）</h4>
+<p style="margin:0 0 6px">d = <input type="text" id="ld" value="A5" maxlength="2"> (hex)　c = <label><input type="checkbox" id="lc"> 1</label>　<span style="color:var(--mut)">改變 d 與 c 觀察輸出；buse2 只在 c 由 0→1 時取樣。</span></p>
+<div class="row">
+<div><b>bus1</b>（組合，三態）<br>o = <span class="reg" id="o1v">zz</span></div>
+<div><b>bus2</b>（latch）<br>o = <span class="reg" id="o2v">xx</span></div>
+<div><b>buse2</b>（D 正反器）<br>o = <span class="reg" id="o3v">xx</span></div>
+</div>
+</div>
+
+<p>D 正反器在控制時脈的邊緣改變輸出。<code>always @(posedge c)</code> 表示只在 <code>c</code> 的<b>上升緣</b>執行；下降緣改用 <code>negedge</code>。邊緣觸發區塊中對暫存器輸出要用 <b>nonblocking</b> 指定 <code>&lt;=</code>（與 <code>=</code> 的差別見 1-7）。</p>
+
+<script type="text/x-verilog" data-cap="List 1-3-4　具非同步重置的 D 正反器">
+// busgb2.v
+module busgb2 (
+    input  wire [7:0] d,
+    input  wire       c, rst,
+    output reg  [7:0] o
+);
+    always @(posedge c or posedge rst) begin
+        if (rst)
+            o <= 8'b0000_0000;    // asynchronous clear
+        else
+            o <= d;
+    end
+endmodule
+</script>
+<p>重置不需等待時脈，所以 <code>rst</code> 也放入敏感列表（<code>posedge rst</code>），並且在 <code>if</code> 中最先判斷。Vivado 會對應到 FDCE（含 clock enable 與非同步清除）。</p>
+<div class="note"><b>Attention!</b> 若重置只寫在 <code>always @(posedge c)</code> 內，例如 <code>if (rst) o &lt;= 8'd0; else o &lt;= d;</code>，重置只在時脈上升緣生效，成為<b>同步重置</b>（對應 FDRE）。AMD Xilinx 建議 FPGA 設計盡量使用同步、active-high 的重置。</div>
+<div class="quiz" data-sec="s3"></div>
+</section>
+
+<!-- ===== 1-4 ===== -->
+<section id="s4">
+<h2>1-4　以 Verilog 描述輸入輸出表</h2>
+<p>Verilog 沒有專用的真值表敘述，但可用 <code>case</code> 描述表格結構，或用二維陣列（memory）描述查表。List 1-4-1 以 <code>case</code> 寫七段顯示器解碼器：以 <code>case</code> 開頭並接選擇運算式，列出各 case item，最後以 <code>endcase</code> 結束。<code>s[6]</code> 到 <code>s[0]</code> 依序對應 a 到 g 段，位元為 1 時該段亮。</p>
+<script type="text/x-verilog" data-cap="List 1-4-1　以 case 描述七段解碼器真值表">
+// sevsegi.v
+module sevsegi (
+    input  wire [3:0] x,
+    output reg  [6:0] s           // s[6:0] = segment a..g
+);
+    always @(*) begin : decoder
+        case (x)
+            4'd0  : s = 7'b1111110;   // 0
+            4'd1  : s = 7'b0110000;   // 1
+            4'd2  : s = 7'b1101101;   // 2
+            4'd3  : s = 7'b1111001;   // 3
+            4'd4  : s = 7'b0110011;   // 4
+            4'd5  : s = 7'b1011011;   // 5
+            4'd6  : s = 7'b1011111;   // 6
+            4'd7  : s = 7'b1110000;   // 7
+            4'd8  : s = 7'b1111111;   // 8
+            4'd9  : s = 7'b1111011;   // 9
+            4'd10 : s = 7'b1110111;   // A
+            4'd11 : s = 7'b0011111;   // b
+            4'd12 : s = 7'b1001110;   // C
+            4'd13 : s = 7'b0111101;   // d
+            4'd14 : s = 7'b1001111;   // E
+            4'd15 : s = 7'b1000111;   // F
+        endcase
+    end
+endmodule
+</script>
+<div class="demo">
+<h4>互動：七段顯示器</h4>
+<p style="margin:0">x = <input type="range" id="sx" min="0" max="15" value="0"> <span class="reg" id="sxv">0</span>　s[6:0] = <span class="reg" id="ssv">1111110</span></p>
+<svg viewBox="0 0 100 150" width="110" id="seg"></svg>
+</div>
+<p>另一種方法是二維陣列。<code>reg [6:0] ys [0:15];</code> 宣告 16 個元素，每個是 7 位元向量；由 <code>initial</code> 區塊依序載入，再用 <code>ys[x]</code> 指定給輸出 <code>s</code>。內容固定的陣列，Vivado 會合成為 ROM（LUT 或 block RAM）。</p>
+<script type="text/x-verilog" data-cap="List 1-4-2　以二維陣列表示七段解碼器真值表">
+// sevsegt.v
+module sevsegt (
+    input  wire [3:0] x,
+    output wire [6:0] s
+);
+    reg [6:0] ys [0:15];          // 16 x 7-bit array (ROM)
+    initial begin
+        ys[0]  = 7'b1111110;      // 0
+        ys[1]  = 7'b0110000;      // 1
+        ys[2]  = 7'b1101101;      // 2
+        ys[3]  = 7'b1111001;      // 3
+        ys[4]  = 7'b0110011;      // 4
+        ys[5]  = 7'b1011011;      // 5
+        ys[6]  = 7'b1011111;      // 6
+        ys[7]  = 7'b1110000;      // 7
+        ys[8]  = 7'b1111111;      // 8
+        ys[9]  = 7'b1111011;      // 9
+        ys[10] = 7'b1110111;      // A
+        ys[11] = 7'b0011111;      // b
+        ys[12] = 7'b1001110;      // C
+        ys[13] = 7'b0111101;      // d
+        ys[14] = 7'b1001111;      // E
+        ys[15] = 7'b1000111;      // F
+    end
+    assign s = ys[x];
+endmodule
+</script>
+<p>大型表格可存成文字檔，在 <code>initial</code> 中用 <code>$readmemb("seg7.mem", ys);</code>（二進位）或 <code>$readmemh</code>（十六進位）載入，<code>*.mem</code> 要當作設計來源加入 Vivado 專案。</p>
+<p>使用 <code>case</code> 時，模擬中輸入 <code>x</code> 也可能是 <code>x</code> 或 <code>z</code>，不會匹配任何 case item。因此 List 1-4-3 加上 <code>default</code>，在輸入不合法時把輸出全設為 0。<code>default</code> 同時保證所有條件下輸出都有被指定，是避免 latch 最安全的做法。</p>
+<script type="text/x-verilog" data-cap="List 1-4-3　含 default 的 case 七段解碼器">
+// sevsegw.v
+module sevsegw (
+    input  wire [3:0] x,
+    output reg  [6:0] s
+);
+    always @(*) begin : decoder
+        case (x)
+            4'b0000 : s = 7'b1111110;   // 0
+            4'b0001 : s = 7'b0110000;   // 1
+            4'b0010 : s = 7'b1101101;   // 2
+            4'b0011 : s = 7'b1111001;   // 3
+            4'b0100 : s = 7'b0110011;   // 4
+            4'b0101 : s = 7'b1011011;   // 5
+            4'b0110 : s = 7'b1011111;   // 6
+            4'b0111 : s = 7'b1110000;   // 7
+            4'b1000 : s = 7'b1111111;   // 8
+            4'b1001 : s = 7'b1111011;   // 9
+            4'b1010 : s = 7'b1110111;   // A
+            4'b1011 : s = 7'b0011111;   // b
+            4'b1100 : s = 7'b1001110;   // C
+            4'b1101 : s = 7'b0111101;   // d
+            4'b1110 : s = 7'b1001111;   // E
+            4'b1111 : s = 7'b1000111;   // F
+            default : s = 7'b0000000;
+        endcase
+    end
+endmodule
+</script>
+<div class="quiz" data-sec="s4"></div>
+</section>
+
+<!-- ===== 1-5 ===== -->
+<section id="s5">
+<h2>1-5　算術與比較電路</h2>
+<p>Verilog 可直接用 <code>+</code>、<code>-</code>、<code>*</code>、<code>==</code>、<code>!=</code>、<code>&gt;</code>、<code>&lt;</code>、<code>&gt;=</code>、<code>&lt;=</code> 描述算術與比較電路。List 1-5-1 用 <code>if-else if</code> 區分 8 位元比較器的各種條件；注意<b>每個分支都指定了每個輸出</b>，所以不會產生 latch。</p>
+<script type="text/x-verilog" data-cap="List 1-5-1　以 if-else if 描述比較器">
+// comp8v.v
+module comp8v (
+    input  wire [7:0] a, b,
+    output reg        aequb, agreatb, alessb
+);
+    always @(*) begin
+        if (a == b) begin
+            aequb = 1'b1;  agreatb = 1'b0;  alessb = 1'b0;
+        end
+        else if (a > b) begin
+            aequb = 1'b0;  agreatb = 1'b1;  alessb = 1'b0;
+        end
+        else begin                 // a < b
+            aequb = 1'b0;  agreatb = 1'b0;  alessb = 1'b1;
+        end
+    end
+endmodule
+</script>
+<p>資料流的選擇可用條件運算子 <code>? :</code> 更簡潔地寫。它用在連續指定中，不必放進 <code>always</code>，各 <code>assign</code> 的先後順序也不影響意義。語法：</p>
+<script type="text/x-verilog" data-cap="條件運算子語法">
+assign  target = (condition) ? value_if_true : value_if_false ;
+</script>
+<script type="text/x-verilog" data-cap="List 1-5-2　以條件運算子描述比較器與雙向埠">
+// iotyp.v
+module iotyp (
+    input  wire [3:0] a, b,
+    inout  wire [3:0] dio,
+    output wire [3:0] o,
+    input  wire       s,
+    output wire       equals
+);
+    assign equals = (a == b) ? 1'b1 : 1'b0;
+    assign dio    = (s == 1'b1) ? (a + b) : 4'bzzzz;
+    assign o      = a ^ b ^ dio;
+endmodule
+</script>
+<p><code>dio</code> 是 <code>inout</code> 雙向埠：<code>s=1</code> 時 <code>a+b</code> 驅動 <code>dio</code> 當輸出；<code>s=0</code> 時 <code>dio</code> 為高阻抗，作為輸入被 <code>a ^ b ^ dio</code> 讀取。<code>inout</code> 埠必須宣告為 <code>wire</code> 並由連續指定驅動。在 Vivado 中分析這段程式，會看到每個 <code>dio</code> 腳位被放上 IOBUF（雙向緩衝器）；實作後可在 I/O Ports 視窗或用 Tcl 指令 <code>report_io</code> 檢查埠方向。</p>
+<p>也可以在 <code>always</code> 內用 <code>case</code> 描述 ALU。選擇輸入 <code>s[2:0]</code> 從八個運算式中選一個，對兩個 8 位元運算元 <code>a</code>、<code>b</code> 運算，結果給 9 位元輸出 <code>d</code>。</p>
+<script type="text/x-verilog" data-cap="List 1-5-3　以 case 描述無號數 ALU">
+// valu8.v
+module valu8 (
+    input  wire [7:0] a, b,
+    input  wire [2:0] s,
+    output reg  [8:0] d
+);
+    always @(*) begin
+        case (s)
+            3'b000 : d = {1'b0, a} & {1'b0, b};
+            3'b001 : d = {1'b0, a} ^ {1'b0, b};
+            3'b010 : d = {1'b0, a} | {1'b0, b};
+            3'b011 : d = ~{1'b0, a};
+            3'b100 : d = {1'b0, a} + {1'b0, b};
+            3'b101 : d = {1'b0, a} - {1'b0, b};
+            3'b110 : d = {1'b0, a} + 9'd1;
+            3'b111 : d = {1'b0, a} - 9'd1;
+            default: d = {1'b0, a};
+        endcase
+    end
+endmodule
+</script>
+<div class="demo">
+<h4>互動：valu8 ALU</h4>
+<p style="margin:0">a = <input type="text" id="aa" value="C8" maxlength="2"> b = <input type="text" id="ab" value="64" maxlength="2"> (hex)　s = <select id="as"><option value="0">000 AND</option><option value="1">001 XOR</option><option value="2">010 OR</option><option value="3">011 NOT a</option><option value="4" selected>100 a+b</option><option value="5">101 a−b</option><option value="6">110 a+1</option><option value="7">111 a−1</option></select></p>
+<p style="margin:6px 0 0">d[8:0] = <span class="reg" id="ad" style="min-width:8em">—</span>　十六進位 <span class="reg" id="adh">—</span>　（d[8] 即進位／借位）</p>
+</div>
+<div class="note"><b>Attention!</b> 結果 <code>d</code> 有 9 位元而輸入只有 8 位元，所以用 <code>{ }</code> 在前面補 0，讓進位／借位出現在 <code>d[8]</code>。Verilog 運算前會把運算元擴展到最大運算元或指定目標的寬度，無號數補 0；明確寫出擴展可讓寬度意圖清楚，也避免 Vivado 的寬度不符警告。<br>另外，<code>wire</code> / <code>reg</code> 向量預設是<b>無號數</b>。要使用二補數有號數，需宣告 <code>signed</code>（如 <code>input wire signed [7:0] a</code>）或用 <code>$signed()</code> 轉換，此時 MSB 是符號位元，比較、擴展與移位結果都與無號數不同。<b>只要運算式中有任一運算元是無號數，整個運算式就以無號數計算。</b></div>
+<div class="quiz" data-sec="s5"></div>
+</section>
+
+<!-- ===== 1-6 ===== -->
+<section id="s6">
+<h2>1-6　計數器應用</h2>
+<p>Verilog 把計數器描述為在邊緣觸發 <code>always</code> 中更新的 <code>reg</code> 向量；向量寬度決定計數範圍，可用 <code>parameter</code> 讓寬度可調。List 1-6-1 的 <code>always @(posedge c)</code> 描述有同步載入 <code>ld</code> 與致能 <code>ena</code> 的計數器：每個上升緣若 <code>ld=1</code> 載入 <code>d</code>；否則若 <code>ena=1</code> 加 1；否則保持。因為敏感列表只有時脈，載入與致能都與時脈同步。</p>
+<script type="text/x-verilog" data-cap="List 1-6-1　以 always @(posedge c) 描述同步計數器">
+// count8.v
+module count8 (
+    input  wire [7:0] d,
+    input  wire       c, ena, ld,
+    output reg  [7:0] o
+);
+    always @(posedge c) begin
+        if (ld)
+            o <= d;                // synchronous load
+        else if (ena)
+            o <= o + 8'd1;         // count up
+    end
+endmodule
+</script>
+<div class="demo" id="demoCnt">
+<h4>互動：count8</h4>
+<p style="margin:0">d = <input type="text" id="cd" value="F8" maxlength="2"> (hex)　<label><input type="checkbox" id="cld"> ld</label>　<label><input type="checkbox" id="cen" checked> ena</label>　<button id="ctick">時脈上升緣 ↑</button><button class="alt" id="cauto">自動 / 停止</button></p>
+<p style="margin:6px 0 0">o = <span class="reg" id="co" style="min-width:5em">00</span> <span id="cbin" style="font-family:Consolas,monospace;color:var(--mut)">00000000</span>　<span style="color:var(--mut)">（試試載入 F8 後連續計數，觀察 FF → 00 自動回繞）</span></p>
+</div>
+<p>List 1-6-2 是兩位數十進位（BCD）計數器，同樣有載入與致能。兩個 4 位元暫存器 <code>cnta</code>、<code>cntb</code> 分別是個位與十位。<code>ena=1</code> 時每個上升緣檢查 <code>cnta &gt;= 9</code>：成立則 <code>cnta</code> 清 0，並讓十位 <code>cntb</code> 加 1（到 9 則清 0）；否則 <code>cnta</code> 加 1。注意 <code>cnta</code> 在時脈區塊中位於 nonblocking 指定的左邊，所以它是 D 正反器的 Q 輸出，右邊運算式則是送到 D 輸入的下一個值。</p>
+<script type="text/x-verilog" data-cap="List 1-6-2　具載入與致能的兩位數十進位計數器">
+// count99.v
+module count99 (
+    input  wire       c, ena, ld,
+    input  wire [7:0] d,
+    output wire [3:0] oa, ob
+);
+    reg [3:0] cnta, cntb;
+    always @(posedge c) begin
+        if (ld) begin
+            cnta <= d[3:0];
+            cntb <= d[7:4];
+        end
+        else if (ena) begin
+            if (cnta >= 4'd9) begin
+                cnta <= 4'd0;
+                if (cntb >= 4'd9)
+                    cntb <= 4'd0;
+                else
+                    cntb <= cntb + 4'd1;
+            end
+            else
+                cnta <= cnta + 4'd1;
+        end
+    end
+    assign oa = cnta;
+    assign ob = cntb;
+endmodule
+</script>
+<p>List 1-6-3 是具載入 <code>ld</code>、致能 <code>ena</code> 與上下數控制 <code>ud</code> 的計數器：<code>ud=1</code> 加 1，<code>ud=0</code> 減 1。寬度以 <code>parameter SIZE</code>（預設 8）定義；在其他模組 instance 時可覆寫，例如 <code>countud #(.SIZE(16)) u1 (...);</code> 即是 16 位元計數器，讓設計更有彈性。</p>
+<script type="text/x-verilog" data-cap="List 1-6-3　具載入、致能與上下數的計數器">
+// countud.v
+module countud #(
+    parameter SIZE = 8
+)(
+    input  wire [SIZE-1:0] d,
+    input  wire            c, ena, ld, ud,
+    output reg  [SIZE-1:0] o
+);
+    always @(posedge c) begin
+        if (ld)
+            o <= d;
+        else if (ena) begin
+            if (ud)
+                o <= o + 1'b1;     // count up
+            else
+                o <= o - 1'b1;     // count down
+        end
+    end
+endmodule
+</script>
+<p>以上都是二進位計數器：8 位元計數範圍 0～255 並自動回繞。需要其他模數時，就比較計數值與終值並清除（如 List 1-6-2 的 BCD 位數）。另外 Verilog 的 <code>integer</code> 是 32 位元有號變數，適合迴圈索引與常數；計數器請宣告為<b>明確寬度的向量</b>，硬體大小才清楚。</p>
+<div class="quiz" data-sec="s6"></div>
+</section>
+
+<!-- ===== 1-7 ===== -->
+<section id="s7">
+<h2>1-7　儲存元件的 Blocking 與 Nonblocking 指定</h2>
+<p>Verilog 有兩種程序指定。<b>Blocking（<code>=</code>）</b>立即生效，同區塊後面的敘述看到的是新值。<b>Nonblocking（<code>&lt;=</code>）</b>立刻計算右邊，但左邊要等到<b>目前時間步結束</b>（所有被同一個時脈邊緣觸發的區塊都計算完）才更新。因此使用 blocking 時，敘述順序對電路功能有決定性的影響。</p>
+<script type="text/x-verilog" data-cap="List 1-7-1　不同順序的 blocking / nonblocking 指定產生的電路">
+// vari.v
+module vari (
+    input  wire di, si, pi, clk,
+    output reg  dout, sout, pout
+);
+    reg a1, b1;                    // used by block 1
+    reg a2, b2;                    // used by block 2
+    reg c,  d;                     // used by block 3
+    // block 1 : blocking, from output to input -> 3 flip-flops
+    always @(posedge clk) begin : var1
+        dout <= b1;
+        b1    = a1;
+        a1    = di;
+    end
+    // block 2 : blocking, from input to output -> 1 flip-flop
+    always @(posedge clk) begin : var2
+        a2    = pi;
+        b2    = a2;
+        pout <= b2;
+    end
+    // block 3 : nonblocking -> 3 flip-flops
+    always @(posedge clk) begin : var3
+        sout <= d;
+        d    <= c;
+        c    <= si;
+    end
+endmodule
+</script>
+<ul>
+<li><b>block 1</b>：由輸出往輸入寫。<code>dout &lt;= b1</code> 用舊的 <code>b1</code>，再 <code>b1 = a1</code> 複製舊的 <code>a1</code>，最後 <code>a1 = di</code>。每個變數都先被讀取才更新，所以 <code>a1</code>、<code>b1</code>、<code>dout</code> 都保存值，形成 <b>3 級移位暫存器</b>。</li>
+<li><b>block 2</b>：順序相反。<code>a2 = pi</code> 立刻更新，<code>b2 = a2</code> 拿到新值，<code>pout &lt;= b2</code> 直接存 <code>pi</code>。<code>a2</code>、<code>b2</code> 只是暫存的中間結果，只形成 <b>1 個 D 正反器</b>。</li>
+<li><b>block 3</b>：只用 nonblocking，所有右邊先取樣再統一更新，不論敘述怎麼排都是 <b>3 級移位暫存器</b>。</li>
+</ul>
+<div class="demo" id="demoNB">
+<h4>互動：逐個時脈看三個區塊</h4>
+<p style="margin:0">輸入 di = pi = si = <label><input type="checkbox" id="nbin"> 1</label>　<button id="nbstep">時脈上升緣 ↑</button><button class="alt" id="nbreset">重設</button>　<span style="color:var(--mut)">試著輸入 1 後連按時脈，比較 1 級延遲和 3 級延遲。</span></p>
+<div class="row" style="margin-top:8px">
+<div><b>block 1（blocking，輸出→輸入）</b><br>a1<span class="reg" id="a1">0</span>b1<span class="reg" id="b1">0</span>dout<span class="reg" id="dout">0</span></div>
+<div><b>block 2（blocking，輸入→輸出）</b><br>pout<span class="reg" id="pout">0</span><br><span style="color:var(--mut)">a2、b2 為中間值，不是儲存元件</span></div>
+<div><b>block 3（nonblocking）</b><br>c<span class="reg" id="nc">0</span>d<span class="reg" id="nd">0</span>sout<span class="reg" id="sout">0</span></div>
+</div>
+<p id="nblog" style="font:.85rem Consolas,monospace;color:var(--mut);margin:8px 0 0">時脈數：0</p>
+</div>
+<div class="note"><b>Attention!</b> 避免模擬與硬體不一致的兩條基本規則：<b>邊緣觸發（循序）<code>always</code> 用 nonblocking <code>&lt;=</code>；組合 <code>always @(*)</code> 用 blocking <code>=</code></b>。<code>wire</code> 代表電路中的節點，<code>reg</code> 代表某個區塊儲存的值，每個訊號只能從<b>一處</b>驅動：同一個 <code>reg</code> 在兩個 <code>always</code> 內被指定，或同一個 <code>wire</code> 被兩個 <code>assign</code> 驅動（三態匯流排除外），訊號就會短路，Vivado 會報 multi-driven net 錯誤。</div>
+<div class="quiz" data-sec="s7"></div>
+</section>
+
+<!-- ===== 1-8 ===== -->
+<section id="s8">
+<h2>1-8　以 Verilog 描述有限狀態機</h2>
+<p>有限狀態機（FSM）很適合用 HDL 描述，良好的寫法很重要。常用的<b>雙 always 風格</b>：</p>
+<ol>
+<li><b>狀態暫存器</b>：邊緣觸發，產生正反器。定義非同步重置，<code>reset=1</code> 時 <code>prest_state</code> 為 <code>S0</code>；每個上升緣 <code>prest_state</code> 取得 <code>next_state</code>。</li>
+<li><b>狀態轉移與輸出</b>：組合電路。用 <code>case</code> 依 <code>prest_state</code> 及輸入 <code>refresh</code>、<code>cs</code> 決定 <code>next_state</code> 與輸出。</li>
+</ol>
+<p>List 1-8-1 是動態 RAM（DRAM）的列位址選通（RAS）與行位址選通（CAS）控制器：依 <code>reset</code>、<code>refresh</code>、晶片選擇 <code>cs</code> 切換狀態，產生 active-low 的 <code>ras</code>、<code>cas</code> 與 <code>ready</code>，所有轉移與時脈 <code>clk</code> 同步。五個狀態以 <code>localparam</code> 定義為 3 位元常數；組合區塊開頭先給預設值，避免 latch。</p>
+<script type="text/x-verilog" data-cap="List 1-8-1　DRAM 列／行位址選通控制電路">
+// ras_cas.v
+module ras_cas (
+    input  wire clk, cs, refresh, reset,
+    output reg  ras, cas, ready
+);
+    localparam S0 = 3'd0, S1 = 3'd1, S2 = 3'd2,
+               S3 = 3'd3, S4 = 3'd4;
+    reg [2:0] prest_state, next_state;
+    // state register
+    always @(posedge clk or posedge reset) begin : registers
+        if (reset)
+            prest_state <= S0;
+        else
+            prest_state <= next_state;
+    end
+    // next state and output logic
+    always @(*) begin : transition
+        ras = 1'b1;  cas = 1'b1;  ready = 1'b1;   // default values
+        next_state = S0;
+        case (prest_state)
+            S0 : begin
+                ras = 1'b1;  cas = 1'b1;  ready = 1'b1;
+                if (refresh)
+                    next_state = S3;
+                else if (cs)
+                    next_state = S1;
+                else
+                    next_state = S0;
+            end
+            S1 : begin
+                ras = 1'b0;  cas = 1'b1;  ready = 1'b0;
+                next_state = S2;
+            end
+            S2 : begin
+                ras = 1'b0;  cas = 1'b0;  ready = 1'b0;
+                if (cs == 1'b0)
+                    next_state = S0;
+                else
+                    next_state = S2;
+            end
+            S3 : begin
+                ras = 1'b1;  cas = 1'b0;  ready = 1'b0;
+                next_state = S4;
+            end
+            S4 : begin
+                ras = 1'b0;  cas = 1'b0;  ready = 1'b0;
+                next_state = S0;
+            end
+            default : next_state = S0;
+        endcase
+    end
+endmodule
+</script>
+<div class="demo" id="demoFSM">
+<h4>互動：ras_cas 狀態機</h4>
+<svg viewBox="-10 -30 560 290" width="100%" style="max-width:600px" id="fsvg">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker></defs>
+  <g stroke="#8b949e" fill="none" stroke-width="1.6" marker-end="url(#ah)">
+    <path d="M100 112L172 74"/><path d="M252 60H318"/>
+    <path d="M350 32Q230 -22 92 100"/>
+    <path d="M100 148L172 186"/><path d="M252 200H318"/>
+    <path d="M350 228Q230 280 92 160"/>
+  </g>
+  <text x="108" y="82">cs</text><text x="108" y="196">refresh</text><text x="150" y="-4">~cs (S2→S0)</text><text x="260" y="268">S4→S0</text><text x="262" y="52">→</text><text x="262" y="192">→</text>
+  <g class="st" id="gS0"><circle cx="70" cy="130" r="30"/><text x="58" y="135">S0</text></g>
+  <g class="st" id="gS1"><circle cx="210" cy="60" r="30"/><text x="198" y="65">S1</text></g>
+  <g class="st" id="gS2"><circle cx="350" cy="60" r="30"/><text x="338" y="65">S2</text></g>
+  <g class="st" id="gS3"><circle cx="210" cy="200" r="30"/><text x="198" y="205">S3</text></g>
+  <g class="st" id="gS4"><circle cx="350" cy="200" r="30"/><text x="338" y="205">S4</text></g>
+</svg>
+<p style="margin:0">輸入：<label><input type="checkbox" id="fcs"> cs</label>　<label><input type="checkbox" id="frf"> refresh</label>　<button id="fstep">時脈上升緣 ↑</button><button class="alt" id="frst">reset</button></p>
+<p style="margin:6px 0 0">目前狀態 <span class="reg" id="fst">S0</span>　ras<span class="reg" id="fras">1</span>cas<span class="reg" id="fcas">1</span>ready<span class="reg" id="frdy">1</span>　<span id="fnext" style="color:var(--mut)"></span></p>
+</div>
+<h3>各狀態說明</h3>
+<table>
+<tr><th>狀態</th><th>ras</th><th>cas</th><th>ready</th><th>意義與轉移</th></tr>
+<tr><td>S0</td><td>1</td><td>1</td><td>1</td><td>閒置、可接受新請求。<code>refresh</code>→S3；否則 <code>cs</code>→S1；否則留在 S0</td></tr>
+<tr><td>S1</td><td>0</td><td>1</td><td>0</td><td>RAS 動作，DRAM 鎖存列位址；下個時脈→S2</td></tr>
+<tr><td>S2</td><td>0</td><td>0</td><td>0</td><td>CAS 也動作，鎖存行位址，可讀寫；<code>cs=1</code> 留在 S2，<code>cs=0</code>→S0</td></tr>
+<tr><td>S3</td><td>1</td><td>0</td><td>0</td><td>CAS-before-RAS 更新：DRAM 以內部更新位址計數器選列；一個時脈後→S4</td></tr>
+<tr><td>S4</td><td>0</td><td>0</td><td>0</td><td>執行更新；一個時脈後→S0</td></tr>
+</table>
+<p>結論：從 S0 出發，<code>refresh=1</code> 走 S3→S4 更新 DRAM；<code>cs=1</code> 走 S1→S2 進行讀寫存取。</p>
+<p>合成時 Vivado 會自動辨識狀態機並可能重新編碼，編碼表會印在合成記錄中。也可在 <code>prest_state</code> 宣告前以屬性指定編碼：<code>(* fsm_encoding = "one_hot" *)</code>（或 <code>"sequential"</code>、<code>"gray"</code>、<code>"johnson"</code>、<code>"none"</code>）。</p>
+<div class="quiz" data-sec="s8"></div>
+</section>
+
+<!-- ===== 1-9 ===== -->
+<section id="s9">
+<h2>1-9　使用子電路的 Verilog 模組</h2>
+<p>一個模組可以透過 <b>instantiation</b> 當作另一個模組的子電路。寫法：模組名稱、選用的參數列表 <code>#( )</code>、instance 名稱與埠連接。埠連接可以<b>依位置</b>（與模組宣告的順序相同），或<b>依名稱</b> <code>.port_name(signal_name)</code>。建議依名稱，因為不受埠順序影響。</p>
+<p>Vivado 的 IP Catalog 也有現成最佳化模組。例如 IP Catalog → Basic Elements → Counters → Binary Counter，在客製對話框設定輸出寬度、Clock Enable、Synchronous Clear、Up/Down、Load 等選項後按 Generate，Vivado 會產生 IP 與 instantiation template（<code>*.veo</code>），可從 IP Sources → Instantiation Template 開啟。List 1-9-1 是 16 位元 Binary Counter 的範本，複製到上層模組，並替換 <code>your_instance_name</code> 與括號內訊號名稱。</p>
+<script type="text/x-verilog" data-cap="List 1-9-1　Binary Counter IP (c_counter_binary) 的 instantiation template">
+// c_counter_binary_0.veo  (generated by Vivado IP Catalog)
+c_counter_binary_0 your_instance_name (
+    .CLK  (CLK),     // input  wire CLK
+    .CE   (CE),      // input  wire CE
+    .SCLR (SCLR),    // input  wire SCLR
+    .UP   (UP),      // input  wire UP
+    .LOAD (LOAD),    // input  wire LOAD
+    .L    (L),       // input  wire [15 : 0] L
+    .Q    (Q)        // output wire [15 : 0] Q
+);
+</script>
+<p>List 1-9-2 是 8 位元可載入上下數計數器，輸出由兩個七段解碼器顯示。1-6-3 的 <code>countud</code> 與 1-4-3 的 <code>sevsegw</code> 都以子電路形式在 <code>dec27s</code> 中 instance。8 位元計數值分成兩個 4 位元，分別送給兩個解碼器，所以宣告 <code>cnta</code>、<code>cntb</code>、<code>dpa</code>、<code>dpb</code>、<code>cnt</code> 作為內部連線。</p>
+<script type="text/x-verilog" data-cap="List 1-9-2　以模組 instance 組成兩位數七段顯示電路">
+// dec27s.v
+module dec27s (
+    input  wire [7:0] d,
+    input  wire       c, ena, ld, ud,
+    output wire [6:0] sa, sb
+);
+    wire [3:0] cnta, cntb;
+    wire [6:0] dpa, dpb;
+    wire [7:0] cnt;
+    // connection by position
+    countud #(8) count (d, c, ena, ld, ud, cnt);
+    assign cnta = cnt[3:0];
+    assign cntb = cnt[7:4];
+    // connection by name
+    sevsegw dec1 (.x(cnta), .s(dpa));
+    sevsegw dec2 (.x(cntb), .s(dpb));
+    assign sa = dpa;
+    assign sb = dpb;
+endmodule
+</script>
+<ul>
+<li><code>countud #(8) count (d, c, ena, ld, ud, cnt);</code>：<code>#(8)</code> 把 <code>SIZE</code> 設為 8；<b>依位置</b>連接，順序必須與 <code>countud</code> 宣告相同（d→d、c→c、ena→ena、ld→ld、ud→ud、cnt→o）。</li>
+<li><code>sevsegw dec1 (.x(cnta), .s(dpa));</code>：<b>依名稱</b>把 <code>cnta</code>、<code>dpa</code> 接到 <code>x</code>、<code>s</code>。</li>
+<li><code>assign cnta = cnt[3:0];</code> 取低 4 位元；<code>assign cntb = cnt[7:4];</code> 取高 4 位元。最後 <code>dpa</code>、<code>dpb</code> 接到輸出 <code>sa</code>、<code>sb</code>。</li>
+</ul>
+<div class="demo">
+<h4>階層示意</h4>
+<pre style="background:var(--code)">dec27s  (top)
+ ├─ count : countud #(8)   → cnt[7:0]
+ │            ├─ cnt[3:0] → cnta
+ │            └─ cnt[7:4] → cntb
+ ├─ dec1  : sevsegw  (x = cnta → s = dpa → sa)
+ └─ dec2  : sevsegw  (x = cntb → s = dpb → sb)</pre>
+</div>
+<div class="note"><b>Attention!</b> 所有子電路的原始檔（本例的 <code>countud.v</code> 與 <code>sevsegw.v</code>）都必須加入同一個 Vivado 專案。Sources 視窗會顯示設計階層，<code>dec27s</code> 為頂層，<code>count</code>、<code>dec1</code>、<code>dec2</code> 為其 instance。若頂層沒有自動選到，在 <code>dec27s</code> 上按右鍵選 Set as Top。</div>
+<div class="quiz" data-sec="s9"></div>
+</section>
+
+<footer>Verilog 基礎數位電路實作 · 教學網站</footer>
+</main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
