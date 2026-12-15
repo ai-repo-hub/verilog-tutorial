@@ -49,6 +49,16 @@
 <p>Vivado 專案包含三種來源檔：設計檔（<code>*.v</code>）、限制檔（<code>*.xdc</code>，指定腳位與時脈）、模擬檔（testbench <code>*.v</code>）。典型流程如下（點選可勾選進度）：</p>
 <div class="demo" id="flow"></div>
 <p>後續章節會用 RTL 電路圖（Open Elaborated Design → Schematic）與合成報告，觀察每段 Verilog 實際產生的電路。</p>
+<h3>建議的實驗板</h3>
+<p>想把範例下載到實際硬體上驗證，可以選用支援 Vivado 的 Artix-7 開發板。以下是常見的 Digilent 系列（規格請以官方資料為準）：</p>
+<table>
+<tr><th>開發板</th><th>FPGA</th><th>板上資源</th><th>適用情況</th></tr>
+<tr><td><b>Basys 3</b>（建議）</td><td>XC7A35T</td><td>16 個開關、16 個 LED、4 位數七段顯示器、5 個按鈕、VGA</td><td>本教材的解碼器、七段顯示、計數器等範例都能直接做</td></tr>
+<tr><td>Nexys A7</td><td>XC7A50T / 100T</td><td>開關、LED、8 位數七段顯示器、記憶體、乙太網路等</td><td>功能更完整，價格也較高</td></tr>
+<tr><td>Arty A7</td><td>XC7A35T / 100T</td><td>4 個開關、4 個按鈕、LED、Arduino / Pmod 擴充</td><td>適合擴充與嵌入式專題，開關與 LED 較少</td></tr>
+<tr><td>Cmod A7</td><td>XC7A15T / 35T</td><td>少量按鈕與 LED，48 腳 DIP 可插麵包板</td><td>便宜小巧，但周邊需自行接線，不建議入門</td></tr>
+</table>
+<div class="note"><b>Attention!</b> 不同開發板的腳位不同。建立專案時要選擇該板的 FPGA 元件型號，並使用廠商提供的 <code>*.xdc</code> 範本（Digilent 官網提供各板的 Master XDC），再依自己的埠名稱取消註解與修改腳位。價格與庫存請向官方或代理商確認。</div>
 <div class="quiz" data-sec="s1"></div>
 </section>
 
